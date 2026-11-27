@@ -1,0 +1,364 @@
+// Wires everything together.
+//
+// createApp() gets all its dependencies passed in (platform, API client, storage, clock, UI),
+// so the whole flow can be tested in Node with fakes. boot() builds the real ones in the browser.
+//
+// Flow: the leader tab's poller checks the API -> onResult decides alerts -> the active alert
+// and per-item records go to shared localStorage -> every tab renders the popup from there.
+// Sound and the system notification come from the leader tab only, so they happen once.
+// The leader also reads the purchase log every 2 min and right before an alert, so
+// "You can buy now" uses a fresh count; the count is shown in every tab's Today section.
+import {
+  decideAlerts, snoozeRecord, dismissRecord, mergeCatalog, currentCount, dayKey, clampInterval,
+  isValidKeyFormat, maskKey, maskSecrets, createLogger, DAILY_LIMIT, DEFAULT_INTERVAL_SEC,
+  isTravelling as travelStandIn,
+} from './core.js';
+import { catalogItems } from './catalog.js';
+import { createPlatform } from './platform.js';
+import { createApiClient } from './api.js';
+import { createLeaderLock, createSharedState, createPoller, LOCK_STALE_MS } from './leader.js';
+import { createPurchaseTracker } from './purchases.js';
+import { buildStatus, buildToday, buildAlertRows, updateWatchList, parseBoughtInput, formatNumber } from './view.js';
+import { createUi } from './ui.js';
+
+export const RECORDS_KEY = 'tssm.records';
+export const ALERT_KEY = 'tssm.alert';
+export const KEY_TEST_COOLDOWN_MS = 5000;
+
+const validEntry = (e) => e && Number.isFinite(e.itemId) && Number.isFinite(e.shopId);
+
+export function readSettings(S) {
+  const wl = S.get('watchList', []);
+  return {
+    intervalSec: clampInterval(S.get('intervalSec', DEFAULT_INTERVAL_SEC)),
+    paused: S.get('paused', false) === true,
+    sound: S.get('sound', true) !== false,
+    notify: S.get('notify', false) === true,
+    alertOnLoad: S.get('alertOnLoad', true) !== false,
+    watchList: Array.isArray(wl) ? wl.filter(validEntry) : [],
+  };
+}
+
+function readJson(storage, key) {
+  try {
+    const raw = storage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(storage, key, value) {
+  if (value === null || value === undefined) storage.removeItem(key);
+  else storage.setItem(key, JSON.stringify(value));
+}
+
+// deps = { platform, api, storage (localStorage), clock, createUi(actions) -> ui, tabId?, isTravelling?, catalog? }
+// ui = { render(vm), playSound(), openPanel(), openUrl(url) }
+export function createApp(deps) {
+  const { platform, api, storage, clock } = deps;
+  const isTravelling = deps.isTravelling || travelStandIn;
+  const catalog = deps.catalog || catalogItems();
+  const S = platform.settings;
+  const lock = createLeaderLock({ storage, now: () => clock.now(), tabId: deps.tabId });
+  const shared = createSharedState(storage);
+  let leader = false;
+  let lastAlertId = null;
+  let keyMessage = null;
+  let lastKeyTestAt = -Infinity;
+
+  // Torn was closed (no live tab holds the lock): forget old alert states, so items that came
+  // back in stock meanwhile alert on the first check. With another tab open, keep them.
+  const existing = lock.read();
+  if (!existing || clock.now() - existing.time > LOCK_STALE_MS) {
+    storage.removeItem(RECORDS_KEY);
+    storage.removeItem(ALERT_KEY);
+  }
+
+  const allItems = () => mergeCatalog(catalog, S.get('extras', []), null).items;
+  const boughtToday = () => currentCount(S.get('bought', null), clock.now()).bought;
+
+  function setBought(n, at = clock.now()) {
+    const v = Math.min(DAILY_LIMIT, Math.max(0, Math.round(n)));
+    S.set('bought', { day: dayKey(at), bought: v });
+  }
+
+  // Needs an API client that can read the log (the dev preview's fake one may not).
+  const purchases = typeof api.fetchPurchaseLog === 'function'
+    ? createPurchaseTracker({ storage, api, clock, setBought })
+    : null;
+
+  function setAlertKeys(fn) {
+    const alert = readJson(storage, ALERT_KEY);
+    if (!alert) return;
+    const keys = fn(alert.keys || []);
+    writeJson(storage, ALERT_KEY, keys.length ? { ...alert, keys } : null);
+  }
+
+  function updateRecord(key, fn) {
+    const records = readJson(storage, RECORDS_KEY) || {};
+    records[key] = fn(records[key]);
+    writeJson(storage, RECORDS_KEY, records);
+  }
+
+  // ---- Leader only: after each successful check ------------------------------
+  async function onResult(parsed, at) {
+    const settings = readSettings(S);
+    const oldExtras = S.get('extras', []);
+    const merged = mergeCatalog(catalog, oldExtras, parsed);
+    if (JSON.stringify(merged.extras) !== JSON.stringify(oldExtras)) S.set('extras', merged.extras);
+
+    const travelling = isTravelling();
+    const decide = () => decideAlerts({
+      watchList: settings.watchList,
+      parsed,
+      records: readJson(storage, RECORDS_KEY) || {},
+      now: at,
+      bought: boughtToday(),
+      travelling,
+      alertOnLoad: settings.alertOnLoad,
+    });
+    let r = decide();
+    // About to alert: make sure the count (and so "You can buy now") is fresh.
+    if (r.alerts.length && purchases && purchases.canRead() && !purchases.isFresh(clock.now())) {
+      await poller.readLog();
+      r = decide();
+    }
+    writeJson(storage, RECORDS_KEY, r.records);
+
+    // Keep alerts still in stock, drop sold-out ones, add new ones.
+    const alert = readJson(storage, ALERT_KEY);
+    const old = alert && Array.isArray(alert.keys) ? alert.keys : [];
+    const keep = old.filter((k) => r.records[k] && r.records[k].state === 'in' && r.records[k].notified);
+    const fresh = r.alerts.map((a) => a.key).filter((k) => !keep.includes(k));
+    if (fresh.length) {
+      writeJson(storage, ALERT_KEY, { id: at + ':' + fresh.join(','), at, keys: keep.concat(fresh) });
+      if (settings.sound) ui.playSound();
+      if (settings.notify && platform.notify) {
+        const first = r.alerts.find((a) => a.key === fresh[0]);
+        const text = r.alerts
+          .filter((a) => fresh.includes(a.key))
+          .map((a) => a.live.name + ': ' + formatNumber(a.live.stock) + ' at ' + a.live.shopName)
+          .join('\n');
+        const link = buildAlertRows({ alert: { keys: [first.key] }, items: allItems(), snapshot: null, now: at }).rows[0].link;
+        platform.notify({ title: 'Torn shop: back in stock', text, onClick: () => ui.openUrl(link) });
+      }
+    } else if (old.length !== keep.length) {
+      writeJson(storage, ALERT_KEY, keep.length ? { ...alert, keys: keep } : null);
+    }
+    refresh();
+  }
+
+  // ---- Every tab --------------------------------------------------------------
+  function keyView() {
+    const k = platform.key.get();
+    return {
+      editable: platform.key.editable,
+      masked: k ? maskKey(k) : '',
+      warning: platform.key.warning,
+      message: keyMessage ? keyMessage.text : null,
+      messageOk: keyMessage ? keyMessage.ok : false,
+    };
+  }
+
+  function refresh() {
+    const now = clock.now();
+    const settings = readSettings(S);
+    const st = shared.get();
+    const items = allItems();
+    const today = buildToday(S.get('bought', null), now, purchases ? purchases.get() : null, items);
+    const popup = buildAlertRows({ alert: readJson(storage, ALERT_KEY), items, snapshot: st.snapshot || null, bought: today.bought, now });
+    const alertIsNew = popup.rows.length > 0 && popup.id !== lastAlertId;
+    if (popup.rows.length) lastAlertId = popup.id;
+    const vm = {
+      status: buildStatus({ state: st, now, leader, travelling: isTravelling() }),
+      today,
+      options: { ...settings, canNotify: !!platform.notify },
+      key: keyView(),
+      watch: { items, watchList: settings.watchList, snapshot: st.snapshot || null, bought: today.bought },
+      popup,
+      alertIsNew,
+    };
+    ui.render(vm);
+    return vm;
+  }
+
+  function setKeyMessage(text, ok, key) {
+    keyMessage = { text: maskSecrets(text, key), ok };
+    refresh();
+  }
+
+  const actions = {
+    dismiss(key) {
+      updateRecord(key, (rec) => dismissRecord(rec));
+      setAlertKeys((keys) => keys.filter((k) => k !== key));
+      refresh();
+    },
+    snooze(key) {
+      updateRecord(key, (rec) => snoozeRecord(rec, clock.now()));
+      setAlertKeys((keys) => keys.filter((k) => k !== key));
+      refresh();
+    },
+    dismissAll() {
+      const alert = readJson(storage, ALERT_KEY);
+      for (const key of (alert && alert.keys) || []) updateRecord(key, (rec) => dismissRecord(rec));
+      storage.removeItem(ALERT_KEY);
+      refresh();
+    },
+    toggleWatch(key, on) {
+      S.set('watchList', updateWatchList(readSettings(S).watchList, { type: 'toggle', key, on }));
+      refresh();
+    },
+    setMinStock(key, value) {
+      S.set('watchList', updateWatchList(readSettings(S).watchList, { type: 'minStock', key, value }));
+      refresh();
+    },
+    removeWatch(key) {
+      S.set('watchList', updateWatchList(readSettings(S).watchList, { type: 'remove', key }));
+      refresh();
+    },
+    adjustBought(delta) {
+      setBought(boughtToday() + delta);
+      refresh();
+    },
+    setBought(input) {
+      const n = parseBoughtInput(input);
+      if (n !== null) setBought(n);
+      refresh();
+      return n !== null;
+    },
+    retryLog() {
+      if (purchases) purchases.reset();
+      refresh();
+    },
+    setOption(name, value) {
+      if (name === 'intervalSec') S.set('intervalSec', clampInterval(Number(value)));
+      else if (['paused', 'sound', 'notify', 'alertOnLoad'].includes(name)) S.set(name, !!value);
+      refresh();
+    },
+    async saveKey(input) {
+      if (!platform.key.editable) return { ok: false };
+      const k = String(input || '').trim();
+      if (!isValidKeyFormat(k)) {
+        setKeyMessage('A key is 16 letters and digits. Not saved.', false, k);
+        return { ok: false, reason: 'format' };
+      }
+      const t = clock.now();
+      if (t - lastKeyTestAt < KEY_TEST_COOLDOWN_MS) {
+        setKeyMessage('Please wait a few seconds before trying again.', false, k);
+        return { ok: false, reason: 'cooldown' };
+      }
+      lastKeyTestAt = t;
+      setKeyMessage('Checking the key\u2026', true, k);
+      const r = await api.testKey(k);
+      if (r.ok) {
+        platform.key.set(k);
+        poller.resume();
+        if (purchases) purchases.reset();
+        setKeyMessage('Key saved. Checking starts within a few seconds.', true, k);
+      } else if (r.reason === 'rejected') {
+        setKeyMessage('Torn rejected this key. It was not saved.', false, k);
+      } else if (r.reason === 'unusable') {
+        setKeyMessage('This key can\u2019t be used (' + r.error.message + '). It was not saved.', false, k);
+      } else {
+        setKeyMessage('Could not check the key (' + ((r.error && r.error.message) || 'error') + '). It was not saved.', false, k);
+      }
+      return r;
+    },
+    removeKey() {
+      if (!platform.key.editable) return;
+      platform.key.remove();
+      keyMessage = { text: 'Key removed.', ok: true };
+      refresh();
+    },
+    resume() {
+      poller.resume();
+      if (purchases) purchases.reset();
+      refresh();
+    },
+    setButtonPos(pos) {
+      S.set('buttonPos', pos);
+    },
+    getButtonPos() {
+      return S.get('buttonPos', null);
+    },
+    refresh: () => refresh(),
+  };
+
+  const ui = deps.createUi(actions);
+
+  const poller = createPoller({
+    lock,
+    shared,
+    api,
+    clock,
+    getSettings: () => readSettings(S),
+    hasKey: () => !!platform.key.get(),
+    onResult,
+    purchases,
+    onStatus: (s) => {
+      leader = s.leader;
+      refresh();
+    },
+  });
+
+  return {
+    actions,
+    refresh,
+    lock,
+    poller,
+    start: () => poller.start(),
+    stop: () => poller.stop(),
+    openPanel: () => ui.openPanel(),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Browser entry point (called by the built userscript, milestone 6)
+
+// Collects the GM_* functions the userscript manager granted. typeof is safe on missing names.
+/* global GM_xmlhttpRequest, GM_getValue, GM_setValue, GM_notification, GM_registerMenuCommand */
+export function gmFromGlobals() {
+  return {
+    GM_xmlhttpRequest: typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest : undefined,
+    GM_getValue: typeof GM_getValue === 'function' ? GM_getValue : undefined,
+    GM_setValue: typeof GM_setValue === 'function' ? GM_setValue : undefined,
+    GM_notification: typeof GM_notification === 'function' ? GM_notification : undefined,
+    GM_registerMenuCommand: typeof GM_registerMenuCommand === 'function' ? GM_registerMenuCommand : undefined,
+  };
+}
+
+export const realClock = {
+  now: () => Date.now(),
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+  clearTimeout: (id) => clearTimeout(id),
+  setInterval: (fn, ms) => setInterval(fn, ms),
+  clearInterval: (id) => clearInterval(id),
+};
+
+// win: the page window. gm: GM_* functions (gmFromGlobals()). overrides: used by the dev preview.
+export function boot(win, gm, overrides = {}) {
+  if (win.document.getElementById('tssm-root')) return null; // already running in this page
+  const platform = overrides.platform || createPlatform({ window: win, localStorage: win.localStorage, sessionStorage: win.sessionStorage, ...gm });
+  const log = createLogger(() => platform.key.get());
+  const api = overrides.api || createApiClient({ request: platform.request, getKey: () => platform.key.get(), log });
+  const app = createApp({
+    platform,
+    api,
+    storage: win.localStorage,
+    clock: overrides.clock || realClock,
+    createUi: (actions) => createUi({ document: win.document, window: win, actions }),
+  });
+  win.addEventListener('storage', (e) => {
+    if (!e.key || e.key.startsWith('tssm.')) app.refresh();
+  });
+  // Leaving the page releases the lock so another tab takes over at once.
+  // A page restored from the back/forward cache starts again.
+  win.addEventListener('pagehide', () => app.stop());
+  win.addEventListener('pageshow', (e) => {
+    if (e.persisted) app.start();
+  });
+  if (platform.registerMenu) platform.registerMenu('Open Shop Monitor', () => app.openPanel());
+  app.start();
+  return app;
+}

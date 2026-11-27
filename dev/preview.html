@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torn (preview)</title>
+<style>
+  body { margin: 0; font: 14px Arial, sans-serif; background: #f2f2f2; color: #222; }
+  body.dark-mode { background: #191919; color: #ddd; }
+  .fake-torn { padding: 16px; max-width: 760px; }
+  .fake-torn h1 { font-size: 20px; margin: 0 0 8px; }
+  .dev { position: fixed; left: 8px; bottom: 8px; z-index: 10; background: #fffbe6; color: #222; border: 1px solid #c9b458;
+    border-radius: 6px; padding: 8px; max-width: 520px; font-size: 13px; }
+  .dev button { margin: 2px; min-height: 32px; }
+  .dev .log { max-height: 90px; overflow-y: auto; font-family: monospace; font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="fake-torn">
+  <h1>Fake Torn page</h1>
+  <p>This page stands in for torn.com. The script below is the real one, but its API is fake:
+  it answers from <code>test/fixtures/cityshops.json</code> and never contacts Torn.</p>
+</div>
+<div class="dev" id="dev">
+  <strong>Preview controls</strong> <span id="calls">0 fake API calls</span><br>
+  <button data-glue="640">Glue: 640 in stock</button>
+  <button data-glue="5">Glue: 5 in stock</button>
+  <button data-glue="0">Glue: sold out</button>
+  <button id="check-now">Check now</button><br>
+  <button id="err2">Next reply: key rejected (code 2)</button>
+  <button id="err5">Next reply: rate limit (code 5)</button>
+  <button id="errnet">Next reply: network error</button><br>
+  <button id="buy10">Buy 10 Glue (fake log entry)</button>
+  <button id="log16">Next log reply: access level too low (code 16)</button><br>
+  <button id="dark">Toggle dark mode</button>
+  <button id="reset">Reset preview</button>
+  <div class="log" id="log"></div>
+</div>
+<script type="module" src="./preview.js"></script>
+</body>
+</html>

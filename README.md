@@ -1,0 +1,221 @@
+# Torn Shop Stock Monitor
+
+A userscript that checks Torn's city shop stock every 30 seconds and alerts you when a watched
+item is back in stock, with a link to the shop. It **only alerts**: it never buys, clicks or fills
+anything in. See [PLAN.md](PLAN.md) for the full design.
+
+## Status
+
+| Milestone | State |
+| --- | --- |
+| 1. Project setup | Done |
+| 2. Catalog and core logic | Done, tested |
+| 3. Platform layer and API client | Done, tested |
+| 4. Leader tab and polling | Done, tested |
+| 5. UI (panel, popup, sound, notification) | Done, tested; checked in the dev preview |
+| 6. Build script (one `.user.js`) | Done, tested; built file checked in a browser with fake GM functions |
+| 7. Desktop live check | Done: Chrome + Tampermonkey with a real key (key check, one leader across two tabs, handover, real alert, shop link, snooze and dismiss) |
+| 8. Purchase tracking | Built, tested; checked in the dev preview. Live check done: the log needs a **Full Access** key, and `from` filters by time |
+| 9. Mobile check, release 1.0 | Not started |
+
+## Install
+
+Build the script first (Node.js 22 or later, no packages):
+
+```powershell
+npm run build
+```
+
+This writes `dist/torn-shop-monitor.user.js` (not committed; `dist/` is in `.gitignore`).
+The desktop steps were confirmed on real Torn in milestone 7 (Chrome + Tampermonkey). The mobile steps are still to be confirmed in milestone 9.
+
+**Tampermonkey or Violentmonkey (desktop, Android)**
+
+1. Open the userscript manager's dashboard and create a new script (the **+** tab).
+2. Replace everything in the editor with the contents of `dist/torn-shop-monitor.user.js`, then save.
+3. Open any torn.com page. A round **Shop** button appears on the right.
+4. On the first check, the manager asks to allow requests to `api.torn.com`. Choose
+   **Always allow domain** (only this domain; the script's `@connect` allows nothing else).
+5. Open the panel, paste a key into **API key** and press **Save**. Use a dedicated key named
+   "Shop Monitor" at the lowest level that works. The key is checked with one call before it is saved.
+   Counting today's purchases from the activity log needs a **Full Access** key (confirmed in the
+   live check). With a lower level, stock alerts still work and the count is kept by hand; the
+   Today section says so in red.
+6. Tick the items to watch.
+
+**Torn PDA**
+
+1. In Torn PDA, open Settings > Userscripts and add a new script.
+2. Paste the contents of `dist/torn-shop-monitor.user.js`. PDA fills in your PDA API key at run
+   time; the script does not store it.
+
+To update, build again and replace the script's contents. Settings, the watch list and the key
+stay in the userscript manager's storage.
+
+## Development
+
+Needs Node.js 22 or later (for `node --test` with a glob). No packages to install.
+
+```powershell
+npm test
+```
+
+```powershell
+npm run build
+```
+
+```powershell
+npm run gen:catalog
+```
+
+`npm run build` runs [build.mjs](build.mjs), a small bundler with no packages: each `src/` file
+gets its own function scope and imports become lookups on the module they come from, so files
+can keep private helpers with the same name. It takes the version from `package.json` into the
+`@version` header line and stops the build if the output isn't ASCII-only, doesn't contain the
+Torn PDA key placeholder exactly once, or doesn't parse. To release a new version, raise
+`version` in `package.json` and build.
+
+`npm test` runs every `test/**/*.test.js` file with Node's built-in `node:test`.
+`npm run gen:catalog` rebuilds the generated block of `src/catalog.js` from
+`test/fixtures/cityshops.json` (local files only).
+
+### Dev preview (no Torn calls)
+
+```powershell
+node scripts/serve.mjs
+```
+
+Then open http://127.0.0.1:5178/dev/preview.html. The page runs the real script on a fake Torn
+page with a fake API that answers from the fixture. Buttons on the page restock or sell out
+Glue, simulate errors (key rejected, rate limit, network), add fake shop buys to a fake activity
+log, make the next log reply "access level too low" (code 16) and switch dark mode. The server only
+listens on 127.0.0.1 and only serves `dev/`, `dist/`, `src/` and `test/`.
+
+http://127.0.0.1:5178/dev/userscript.html loads the **built** file instead, with fake `GM_*`
+functions in place of Tampermonkey (run `npm run build` first). Both preview pages share the
+browser storage of 127.0.0.1:5178, so a "key rejected" stop in one shows in the other; use
+**Reset** on the page to start clean.
+
+If a source file ever gets a non-ASCII character, fix it with:
+
+```powershell
+node scripts/ascii-escape.mjs src/core.js src/view.js
+```
+
+### Layout
+
+```
+src/header.js       userscript header (@match, @grant, @connect)
+src/catalog.js      hardcoded shops and items (generated block + hand-written parts)
+src/core.js         pure logic: parsing, catalog merge, alert decisions, amounts, Torn day, errors
+src/platform.js     Torn PDA vs Tampermonkey: requests, storage, key
+src/api.js          cityshops and purchase log client, key test
+src/purchases.js    purchase log: URL, parsing, today's count, the 2-minute tracker
+src/leader.js       leader-tab lock, shared state, polling loop
+src/view.js         pure view logic: panel/popup data, HTML strings, styles (tested in Node)
+src/ui.js           DOM layer: floating button, panel, popup, sound, title flash
+src/main.js         createApp() wiring (tested with a fake UI) and boot() for the browser
+scripts/gen-catalog.mjs   catalog generator
+scripts/ascii-escape.mjs  rewrites non-ASCII characters as \u escapes
+scripts/serve.mjs   local server for the dev preview
+dev/                dev preview page with a fake API
+test/*.test.js      tests; test/fixtures/cityshops.json is a real /v2/torn/cityshops response
+                    and test/fixtures/userlog.json a real /v2/user/log?log=4200 response
+                    (anonymised: entry IDs and times of day replaced)
+test/support/       network guard, fakes (storage, clock), fixture helpers
+```
+
+Source files are ES modules so Node can test them directly. The build script (milestone 6)
+joins them into one file and removes the `import`/`export` lines.
+
+## Decisions
+
+- **Tests never touch the network.** Every test file first imports `test/support/no-network.js`,
+  which makes `fetch`, `http`, `https`, `net`, `tls` and `dns.lookup` throw. The API client and
+  the poller get a fake request function. Keys in tests are made up (`TestKey000000001`).
+- **The key goes only in the `Authorization: ApiKey ...` header**, and the platform layer refuses
+  any URL that doesn't start with `https://api.torn.com/`. The logger masks the key as `ABCD...`.
+  Shared `localStorage` state holds stock and status only, never the key (there is a test for this).
+- **No page `fetch` fallback.** PLAN.md lists `fetch` as a last-resort transport, but its key
+  rules say the key never goes through the page's own `fetch` (Torn's page scripts could see it).
+  The stricter rule wins for now: without Tampermonkey, Violentmonkey or Torn PDA, the script
+  makes no requests and says so. *Open: confirm with the user.*
+- **`minStock`:** stock below `minStock` counts as "out", so 0 -> 10 -> 60 with `minStock: 50`
+  alerts once, at 60.
+- **Held alerts:** when an alert can't be shown (snoozed, travelling, 100 of 100 bought), the item
+  stays "not yet alerted" and alerts on the first check after the hold ends, if still in stock.
+- **Snooze** silences an item for 10 minutes, then alerts again if it is still in stock.
+  **Dismiss** waits for the next sold-out-and-back cycle and cancels any snooze.
+- **Shared schedule.** The next check time, backoff count and stop reason live in shared
+  `localStorage`, so a tab that takes over as leader continues the schedule (no burst of calls),
+  and a stop for a rejected key holds in every tab until the user saves a new key. This matters
+  because repeated invalid-key calls can get an IP temporarily banned.
+- **Alerts in every tab, sound once.** The leader tab decides alerts and writes the active alert
+  to shared `localStorage`; every Torn tab shows the popup from there. The beep and the system
+  notification come from the leader tab only, so they happen once. Snooze or Dismiss in any tab
+  applies everywhere.
+- **"Torn was closed" means no live leader lock.** When a page loads and no tab holds a fresh lock,
+  old alert states are cleared so items already in stock alert again (switchable). With another
+  Torn tab open, they are kept, so opening a second tab doesn't repeat alerts.
+- **Sold-out items leave the popup** on the next check. The popup is never shown for stock older
+  than 2 minutes as "In stock now"; it says "Stock when checked" instead.
+- **Key check on save:** format first (no call), then one test call, and at most one test every
+  5 seconds, to avoid repeated invalid-key calls. The key field is emptied right after Save.
+- **UI never touches Torn's page:** it only adds its own `#tssm-root` element. All text from the
+  API or storage is HTML-escaped (tested with a malicious item name).
+- **Shop links:** every shop's own torn.com page is in `SHOP_LINKS` in `src/catalog.js`
+  (Big Al's is `bigalgunshop.php`, the rest are `shops.php?step=...`). A shop the API adds later
+  opens the City map until its link is added.
+- **Catalog** is keyed by shop ID + item ID, never by name. The source stays ASCII-only:
+  `Çagoutte 10-6` and `Papani Colé` are written as escapes (a test checks this).
+- **Purchase count from the activity log.** The leader tab reads
+  `/v2/user/log?log=4200&from=<00:00 TCT>&limit=100` every 2 minutes while checking runs, and once
+  more right before an alert if the last read is older than 30 s, so "You can buy now" is right
+  even after buying on another device. It adds up `data.quantity` (never the number of entries)
+  of today's entries. Torn filters by `from` (confirmed in the live check); the script also drops
+  entries before 00:00 TCT itself, as a safety net.
+  Log calls count in "API calls, last 60 s". The Today section lists today's buys by shop and item.
+- **The log result replaces the count.** A manual +/-/Set change made while the log works is
+  replaced at the next read (the panel says so). If a read fails, the last count stays and the
+  panel shows the error; reads back off like stock checks but never more often than every 2 min.
+- **Code 16 (or another key problem) on the log switches counting to manual**, and the script
+  stops reading the log until a key is saved, **Resume** is pressed or **Try the log again** is
+  pressed. Stock checks carry on. The list of buys is hidden while counting by hand, because it
+  would not match a hand-kept count. For code 16 the Today section says, in red, that a Full
+  Access key is required (the lowest level that can read the log, found in the live check).
+- **Full Access key trade-off.** A Full Access key can read everything on the account, which is
+  more than stock checks need. It is still only stored in the userscript manager's storage and
+  only sent to api.torn.com in the header. If you would rather not use one, a Public key works
+  for alerts and you count by hand.
+- **No extra log call when saving a key.** PLAN.md suggested a second test call on save; the
+  leader reads the log within seconds anyway and the Today section shows the result, so the extra
+  call was left out.
+- **No log reads while paused, idle or stopped**, the same as stock checks.
+
+## Gotchas
+
+- **`\u` escapes written by Claude Code's file tool were turned into the real characters**
+  (`…` became `...` as one character, `×` became a multiplication sign). The source looked
+  fine in the tool but wasn't ASCII. This went unnoticed in `src/core.js` from milestone 2 until
+  `test/source.test.js` (milestone 5) checked every source file. Lesson: rely on the ASCII test,
+  and run `scripts/ascii-escape.mjs` after writing source with escapes. It happened again in
+  milestone 8 (a curly apostrophe in `src/purchases.js` and `src/view.js`); the ASCII test caught
+  it at once.
+- **A page can report a 0 x 0 window** while it loads or while it is hidden. The floating button
+  then keeps its CSS default spot (right edge, 40% down) until a real size is known; otherwise it
+  would be clamped into the top-left corner.
+- **Sound needs a user interaction in the leader tab.** Browsers block audio until the user has
+  clicked or tapped that page once. Normal use of Torn counts; **Test sound** also unlocks it.
+
+- **Torn PDA key placeholder.** PDA replaces the literal placeholder text everywhere in the script,
+  so it must appear exactly once (in `src/platform.js`). A test counts it. Don't write it out in
+  comments or other files under `src/`.
+- **`PDA_httpGet` with headers** is not confirmed yet. If PDA ignores the headers argument, the
+  key would have to go in the URL (`?key=`), which the plan avoids. Check during the mobile test.
+- **Two tabs at the exact same moment** can both write the leader lock; each reads back the lock
+  and the last write wins, so at worst one extra call happens. The shared next-check time keeps
+  this from repeating.
+- **Line endings:** git on Windows converts LF to CRLF on checkout. Tests that compare generated
+  text normalise line endings first.
+- **Error codes** 1, 8, 9, 10, 13, 16, 17 and 18 still need checking against Torn's API docs page.
+- **Travel detection** is a stand-in (`isTravelling()` returns `false`) until a method is confirmed.

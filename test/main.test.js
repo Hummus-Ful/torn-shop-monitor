@@ -1,0 +1,592 @@
+import './support/no-network.js';
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp, readSettings, RECORDS_KEY, ALERT_KEY } from '../src/main.js';
+import { createPlatform } from '../src/platform.js';
+import { createApiClient } from '../src/api.js';
+import { LOCK_KEY } from '../src/leader.js';
+import { FakeStorage, FakeClock, loadFixture, withStock, shopBuy, FAKE_KEY, FAKE_KEY_2 } from './support/helpers.js';
+
+const GLUE = '113:1318';
+const quietLog = { info() {}, warn() {}, error() {} };
+
+// One browser: shared localStorage, shared GM storage, one fake Torn API.
+function makeBrowser() {
+  const world = {
+    clock: new FakeClock(),
+    localStorage: new FakeStorage(),
+    gm: new Map(),
+    notifications: [],
+    calls: [],
+    glue: 0,
+    reply: null, // set to override the next responses
+    logCalls: [], // purchase log calls are kept apart from stock checks
+    buys: [], // fake activity log entries, newest first
+    logReply: null, // set to override the next log responses
+  };
+  world.gm.set('apiKey', FAKE_KEY);
+  world.gm.set('watchList', [{ itemId: 1318, shopId: 113, enabled: true, minStock: 1 }]);
+  world.request = async (url, headers) => {
+    if (url.includes('/v2/user/log')) {
+      world.logCalls.push({ at: world.clock.now(), url, headers });
+      if (world.logReply) return world.logReply();
+      return { status: 200, text: JSON.stringify({ log: world.buys, _metadata: { links: { prev: null, next: null } } }) };
+    }
+    world.calls.push({ at: world.clock.now(), url, headers });
+    if (world.reply) return world.reply();
+    return { status: 200, text: JSON.stringify(withStock(loadFixture(), 113, 1318, world.glue)) };
+  };
+  return world;
+}
+
+// One Torn tab in that browser.
+function openTab(world, tabId) {
+  const platform = createPlatform({
+    window: {},
+    localStorage: world.localStorage,
+    sessionStorage: new FakeStorage(),
+    GM_getValue: (k, d) => (world.gm.has(k) ? world.gm.get(k) : d),
+    GM_setValue: (k, v) => world.gm.set(k, v),
+    GM_xmlhttpRequest: () => {
+      throw new Error('platform request must not be used: the fake API is injected');
+    },
+    GM_notification: (o) => world.notifications.push(o),
+  });
+  const api = createApiClient({ request: world.request, getKey: () => platform.key.get(), log: quietLog });
+  const ui = { vms: [], sounds: 0, urls: [], panels: 0 };
+  ui.render = (vm) => ui.vms.push(vm);
+  ui.playSound = () => ui.sounds++;
+  ui.openPanel = () => ui.panels++;
+  ui.openUrl = (u) => ui.urls.push(u);
+  ui.last = () => ui.vms[ui.vms.length - 1];
+  const app = createApp({ platform, api, storage: world.localStorage, clock: world.clock, tabId, createUi: () => ui });
+  return { app, ui, platform };
+}
+
+describe('alert flow across tabs', () => {
+  test('leader alerts once; every tab shows the popup; sound only in the leader', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    const b = openTab(w, 'B');
+    await a.app.start();
+    await b.app.start();
+    assert.equal(w.calls.length, 1);
+    assert.equal(a.ui.last().popup.rows.length, 0);
+
+    w.glue = 640;
+    await w.clock.advance(30000);
+    assert.equal(w.calls.length, 2);
+    assert.equal(a.ui.sounds, 1);
+    const pa = a.ui.last().popup;
+    assert.equal(pa.rows.length, 1);
+    assert.equal(pa.rows[0].stock, 640);
+    assert.equal(pa.rows[0].canBuy, 100);
+
+    b.app.refresh(); // what a storage event does in tab B
+    assert.equal(b.ui.last().popup.rows.length, 1);
+    assert.equal(b.ui.vms.filter((vm) => vm.alertIsNew).length, 1, 'new exactly once per alert');
+    assert.equal(b.ui.last().alertIsNew, false);
+    assert.equal(b.ui.sounds, 0);
+
+    await w.clock.advance(60000); // still in stock: no new alert
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(a.ui.last().popup.rows.length, 1);
+  });
+
+  test('dismiss in another tab closes it everywhere until sold out and back', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    const b = openTab(w, 'B');
+    w.glue = 640;
+    await a.app.start();
+    await b.app.start();
+    assert.equal(a.ui.sounds, 1, 'already in stock when Torn opens: alerts by default');
+    b.app.refresh();
+    b.app.actions.dismiss(GLUE);
+    assert.equal(b.ui.last().popup.rows.length, 0);
+    a.app.refresh();
+    assert.equal(a.ui.last().popup.rows.length, 0);
+    await w.clock.advance(60000);
+    assert.equal(a.ui.sounds, 1);
+    w.glue = 0;
+    await w.clock.advance(30000);
+    w.glue = 12;
+    await w.clock.advance(30000);
+    assert.equal(a.ui.sounds, 2);
+    assert.equal(a.ui.last().popup.rows[0].stock, 12);
+  });
+
+  test('snooze: back after 10 minutes if still in stock', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    w.glue = 640;
+    await a.app.start();
+    a.app.actions.snooze(GLUE);
+    assert.equal(a.ui.last().popup.rows.length, 0);
+    await w.clock.advance(9 * 60000);
+    assert.equal(a.ui.sounds, 1);
+    await w.clock.advance(60000);
+    assert.equal(a.ui.sounds, 2);
+    assert.equal(a.ui.last().popup.rows.length, 1);
+  });
+
+  test('dismiss all', async () => {
+    const w = makeBrowser();
+    w.gm.set('watchList', [
+      { itemId: 1318, shopId: 113, enabled: true },
+      { itemId: 2, shopId: 100, enabled: true },
+    ]);
+    w.glue = 5;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(a.ui.last().popup.rows.length, 2);
+    assert.ok(a.ui.last().popup.footer.includes('shared across all shops'));
+    a.app.actions.dismissAll();
+    assert.equal(a.ui.last().popup.rows.length, 0);
+    assert.equal(w.localStorage.getItem(ALERT_KEY), null);
+    await w.clock.advance(60000);
+    assert.equal(a.ui.sounds, 1);
+  });
+
+  test('sold out removes the item from the popup', async () => {
+    const w = makeBrowser();
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    w.glue = 0;
+    await w.clock.advance(30000);
+    assert.equal(a.ui.last().popup.rows.length, 0);
+  });
+
+  test('alertOnLoad off: items already in stock do not alert', async () => {
+    const w = makeBrowser();
+    w.gm.set('alertOnLoad', false);
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(a.ui.sounds, 0);
+  });
+
+  test('sound off: popup without sound', async () => {
+    const w = makeBrowser();
+    w.gm.set('sound', false);
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(a.ui.sounds, 0);
+    assert.equal(a.ui.last().popup.rows.length, 1);
+  });
+
+  test('daily limit reached: no alert until the count allows it', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    const t0 = w.clock.now();
+    w.buys = [shopBuy(t0 - 60000, 731, 100, 110)];
+    w.glue = 640;
+    await a.app.start();
+    assert.equal(w.logCalls.length, 1, 'log read before the alert');
+    assert.equal(a.ui.sounds, 0);
+    assert.equal(a.ui.last().watch.bought, 100);
+    w.buys = [shopBuy(t0 - 60000, 731, 99, 110)]; // as if the log had said 99
+    await w.clock.advance(150000); // next log read at 2 min, then the next check alerts
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(a.ui.last().popup.rows[0].canBuy, 1);
+  });
+
+  test('manual count without the log: limit reached holds the alert', async () => {
+    const w = makeBrowser();
+    w.logReply = () => ({ status: 200, text: JSON.stringify({ error: { code: 16, error: 'Access level of this key is not high enough' } }) });
+    const a = openTab(w, 'A');
+    a.app.actions.setBought('100');
+    w.glue = 640;
+    await a.app.start();
+    assert.equal(a.ui.sounds, 0);
+    a.app.actions.adjustBought(-1);
+    await w.clock.advance(30000);
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(a.ui.last().popup.rows[0].canBuy, 1);
+  });
+
+  test('travelling holds alerts', async () => {
+    const w = makeBrowser();
+    let travelling = true;
+    const platform = createPlatform({
+      window: {}, localStorage: w.localStorage, sessionStorage: new FakeStorage(),
+      GM_getValue: (k, d) => (w.gm.has(k) ? w.gm.get(k) : d), GM_setValue: (k, v) => w.gm.set(k, v), GM_xmlhttpRequest() {},
+    });
+    const ui = { sounds: 0, render() {}, playSound() { this.sounds++; }, openPanel() {}, openUrl() {} };
+    const app = createApp({
+      platform, api: createApiClient({ request: w.request, getKey: () => FAKE_KEY, log: quietLog }),
+      storage: w.localStorage, clock: w.clock, tabId: 'A', createUi: () => ui, isTravelling: () => travelling,
+    });
+    w.glue = 640;
+    await app.start();
+    await w.clock.advance(60000);
+    assert.equal(ui.sounds, 0);
+    travelling = false;
+    await w.clock.advance(30000);
+    assert.equal(ui.sounds, 1);
+  });
+});
+
+describe('system notification', () => {
+  test('only when switched on, once, from the leader; click opens the shop', async () => {
+    const w = makeBrowser();
+    w.gm.set('notify', true);
+    const a = openTab(w, 'A');
+    const b = openTab(w, 'B');
+    await a.app.start();
+    await b.app.start();
+    w.glue = 640;
+    await w.clock.advance(30000);
+    assert.equal(w.notifications.length, 1);
+    assert.equal(w.notifications[0].title, 'Torn shop: back in stock');
+    assert.equal(w.notifications[0].text, 'Glue: 640 at Print Store');
+    w.notifications[0].onclick();
+    assert.deepEqual(a.ui.urls, ['https://www.torn.com/shops.php?step=printstore']);
+  });
+
+  test('off by default', async () => {
+    const w = makeBrowser();
+    w.glue = 640;
+    await openTab(w, 'A').app.start();
+    assert.equal(w.notifications.length, 0);
+  });
+});
+
+describe('fresh start', () => {
+  test('Torn was closed: old alert states are forgotten', () => {
+    const w = makeBrowser();
+    w.localStorage.setItem(RECORDS_KEY, JSON.stringify({ [GLUE]: { state: 'in', notified: true, snoozeUntil: 0 } }));
+    w.localStorage.setItem(ALERT_KEY, JSON.stringify({ id: 'old', keys: [GLUE] }));
+    w.localStorage.setItem(LOCK_KEY, JSON.stringify({ tabId: 'gone', time: w.clock.now() - 60000 }));
+    openTab(w, 'A');
+    assert.equal(w.localStorage.getItem(RECORDS_KEY), null);
+    assert.equal(w.localStorage.getItem(ALERT_KEY), null);
+  });
+
+  test('another Torn tab is open: states are kept', () => {
+    const w = makeBrowser();
+    const rec = JSON.stringify({ [GLUE]: { state: 'in', notified: true, snoozeUntil: 0 } });
+    w.localStorage.setItem(RECORDS_KEY, rec);
+    w.localStorage.setItem(LOCK_KEY, JSON.stringify({ tabId: 'other', time: w.clock.now() - 5000 }));
+    openTab(w, 'A');
+    assert.equal(w.localStorage.getItem(RECORDS_KEY), rec);
+  });
+});
+
+describe('panel actions', () => {
+  test('watch list: add, min stock, switch off, remove', () => {
+    const w = makeBrowser();
+    const { app, ui } = openTab(w, 'A');
+    app.actions.toggleWatch('100:2', true);
+    app.actions.setMinStock('100:2', '50');
+    assert.deepEqual(w.gm.get('watchList')[1], { itemId: 2, shopId: 100, enabled: true, minStock: 50 });
+    app.actions.toggleWatch(GLUE, false);
+    assert.equal(w.gm.get('watchList')[0].enabled, false);
+    app.actions.removeWatch(GLUE);
+    assert.equal(w.gm.get('watchList').length, 1);
+    assert.equal(ui.last().watch.watchList.length, 1);
+  });
+
+  test('all items off stops checking', async () => {
+    const w = makeBrowser();
+    const { app } = openTab(w, 'A');
+    app.actions.toggleWatch(GLUE, false);
+    await app.start();
+    await w.clock.advance(120000);
+    assert.equal(w.calls.length, 0);
+  });
+
+  test('bought today: + / - / set, clamped to 0-100, stored with the day', () => {
+    const w = makeBrowser();
+    const { app, ui } = openTab(w, 'A');
+    app.actions.adjustBought(-1);
+    assert.equal(ui.last().today.bought, 0);
+    app.actions.adjustBought(1);
+    app.actions.adjustBought(1);
+    assert.equal(ui.last().today.bought, 2);
+    assert.equal(app.actions.setBought('abc'), false);
+    assert.equal(app.actions.setBought('61'), true);
+    assert.deepEqual(w.gm.get('bought'), { day: '2026-11-27', bought: 61 });
+    app.actions.adjustBought(100);
+    assert.equal(ui.last().today.bought, 100);
+  });
+
+  test('bought count resets at 00:00 TCT', async () => {
+    const w = makeBrowser();
+    w.clock = new FakeClock(Date.UTC(2026, 10, 27, 23, 59, 50));
+    const { app, ui } = openTab(w, 'A');
+    app.actions.setBought('40');
+    assert.equal(ui.last().today.bought, 40);
+    await w.clock.advance(10000);
+    app.refresh();
+    assert.equal(ui.last().today.bought, 0);
+  });
+
+  test('options are validated', () => {
+    const w = makeBrowser();
+    const { app } = openTab(w, 'A');
+    app.actions.setOption('intervalSec', '10');
+    assert.equal(w.gm.get('intervalSec'), 30);
+    app.actions.setOption('intervalSec', '9000');
+    assert.equal(w.gm.get('intervalSec'), 300);
+    app.actions.setOption('paused', true);
+    app.actions.setOption('notify', 1);
+    app.actions.setOption('unknown', true);
+    assert.equal(w.gm.has('unknown'), false);
+    const s = readSettings(createPlatform({ window: {}, GM_getValue: (k, d) => (w.gm.has(k) ? w.gm.get(k) : d), GM_setValue() {}, GM_xmlhttpRequest() {} }).settings);
+    assert.equal(s.paused, true);
+    assert.equal(s.notify, true);
+  });
+
+  test('broken stored settings fall back to defaults', () => {
+    const w = makeBrowser();
+    w.gm.set('watchList', 'nonsense');
+    w.gm.set('intervalSec', 'x');
+    const { ui } = openTab(w, 'A');
+    ui.render = () => {};
+    const s = readSettings({ get: (k, d) => (w.gm.has(k) ? w.gm.get(k) : d) });
+    assert.deepEqual(s.watchList, []);
+    assert.equal(s.intervalSec, 30);
+  });
+
+  test('a new item from the API is stored as an extra and shows in the picker', async () => {
+    const w = makeBrowser();
+    w.reply = () => {
+      const d = loadFixture();
+      d.cityshops.find((s) => s.id === 106).items.push({ id: 9001, name: 'New Gadget', price: 5, stock: { current: 1, default: 1 } });
+      return { status: 200, text: JSON.stringify(d) };
+    };
+    const { app, ui } = openTab(w, 'A');
+    await app.start();
+    assert.equal(w.gm.get('extras').length, 1);
+    assert.ok(ui.last().watch.items.some((i) => i.itemId === 9001));
+  });
+});
+
+describe('API key', () => {
+  const rejected = () => ({ status: 200, text: JSON.stringify({ error: { code: 2, error: 'Incorrect key' } }) });
+
+  test('bad format: not saved, no call', async () => {
+    const w = makeBrowser();
+    const { app, ui } = openTab(w, 'A');
+    const r = await app.actions.saveKey('abc');
+    assert.equal(r.reason, 'format');
+    assert.equal(w.calls.length, 0);
+    assert.equal(w.gm.get('apiKey'), FAKE_KEY);
+    assert.equal(ui.last().key.messageOk, false);
+  });
+
+  test('rejected key: not saved, one call only; cooldown blocks a quick retry', async () => {
+    const w = makeBrowser();
+    w.reply = rejected;
+    const { app, ui } = openTab(w, 'A');
+    assert.equal((await app.actions.saveKey(FAKE_KEY_2)).reason, 'rejected');
+    assert.equal(w.calls.length, 1);
+    assert.equal(w.gm.get('apiKey'), FAKE_KEY);
+    assert.equal(ui.last().key.message, 'Torn rejected this key. It was not saved.');
+    assert.equal((await app.actions.saveKey(FAKE_KEY_2)).reason, 'cooldown');
+    assert.equal(w.calls.length, 1);
+  });
+
+  test('good key: saved, stop cleared, checking resumes', async () => {
+    const w = makeBrowser();
+    w.reply = rejected;
+    const { app, ui } = openTab(w, 'A');
+    await app.start();
+    assert.equal(ui.last().status.keyProblem, true);
+    w.reply = null;
+    const r = await app.actions.saveKey(' ' + FAKE_KEY_2 + ' ');
+    assert.equal(r.ok, true);
+    assert.equal(w.gm.get('apiKey'), FAKE_KEY_2);
+    assert.equal(ui.last().key.masked, 'Othe…');
+    await w.clock.advance(5000);
+    assert.equal(w.calls.length, 3);
+    assert.equal(w.calls[2].headers.Authorization, 'ApiKey ' + FAKE_KEY_2);
+    assert.equal(ui.last().status.stopped, false);
+  });
+
+  test('remove key: checking stops with "no API key"', async () => {
+    const w = makeBrowser();
+    const { app, ui } = openTab(w, 'A');
+    app.actions.removeKey();
+    assert.equal(w.gm.get('apiKey'), '');
+    assert.equal(ui.last().key.masked, '');
+    await app.start();
+    assert.equal(w.calls.length, 0);
+    assert.equal(ui.last().status.rows[0][1], 'Not checking: no API key');
+  });
+
+  test('the key never reaches localStorage or the view', async () => {
+    const w = makeBrowser();
+    w.gm.set('notify', true);
+    w.glue = 640;
+    const { app, ui } = openTab(w, 'A');
+    await app.start();
+    await app.actions.saveKey(FAKE_KEY_2);
+    await w.clock.advance(60000);
+    assert.ok(!w.localStorage.dump().includes(FAKE_KEY));
+    assert.ok(!w.localStorage.dump().includes(FAKE_KEY_2));
+    const views = JSON.stringify(ui.vms);
+    assert.ok(!views.includes(FAKE_KEY));
+    assert.ok(!views.includes(FAKE_KEY_2));
+    assert.ok(!JSON.stringify(w.notifications).includes(FAKE_KEY));
+  });
+});
+
+describe('purchase tracking', () => {
+  const LEVEL_TOO_LOW = () => ({ status: 200, text: JSON.stringify({ error: { code: 16, error: 'Access level of this key is not high enough' } }) });
+
+  test('the leader reads the log at start, then every 2 min; Today shows the count and the buys', async () => {
+    const w = makeBrowser();
+    const t0 = w.clock.now();
+    w.buys = [
+      shopBuy(t0 - 60000, 731, 40, 110),
+      shopBuy(t0 - 120000, 1318, 20, 113),
+      shopBuy(t0 - 86400000, 1318, 100, 113), // yesterday
+    ];
+    const a = openTab(w, 'A');
+    const b = openTab(w, 'B');
+    await a.app.start();
+    await b.app.start();
+    assert.equal(w.logCalls.length, 1, 'only the leader reads the log');
+    assert.equal(w.logCalls[0].url, 'https://api.torn.com/v2/user/log?log=4200&from=' + Date.UTC(2026, 10, 27) / 1000 + '&limit=100');
+    assert.deepEqual(w.logCalls[0].headers, { Authorization: 'ApiKey ' + FAKE_KEY });
+    b.app.refresh();
+    const today = b.ui.last().today;
+    assert.equal(today.bought, 60);
+    assert.equal(today.source, 'log');
+    assert.deepEqual(today.buys, [
+      { shopName: 'Pharmacy', itemName: 'Empty Blood Bag', quantity: 40 },
+      { shopName: 'Print Store', itemName: 'Glue', quantity: 20 },
+    ]);
+    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1], '2', 'log calls are counted');
+
+    await w.clock.advance(119000);
+    assert.equal(w.logCalls.length, 1);
+    await w.clock.advance(1000);
+    assert.equal(w.logCalls.length, 2);
+    await w.clock.advance(120000);
+    assert.equal(w.logCalls.length, 3);
+  });
+
+  test('right before an alert, an older read is repeated so the amounts are right', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(w.logCalls.length, 1);
+    await w.clock.advance(30000); // a check with nothing in stock: no extra read
+    assert.equal(w.logCalls.length, 1);
+    w.buys = [shopBuy(w.clock.now(), 1318, 30, 113)]; // bought on another device
+    w.glue = 640;
+    await w.clock.advance(30000); // the read is now 60 s old
+    assert.equal(w.logCalls.length, 2, 'read again before the alert');
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(a.ui.last().popup.rows[0].canBuy, 70);
+  });
+
+  test('a fresh read is not repeated before an alert', async () => {
+    const w = makeBrowser();
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(w.logCalls.length, 1, 'one read: before the first alert, none after it');
+  });
+
+  test('a manual change is replaced at the next read', async () => {
+    const w = makeBrowser();
+    w.buys = [shopBuy(w.clock.now() - 1000, 1318, 20, 113)];
+    const a = openTab(w, 'A');
+    await a.app.start();
+    a.app.actions.adjustBought(5);
+    assert.equal(a.ui.last().today.bought, 25);
+    await w.clock.advance(120000);
+    assert.equal(a.ui.last().today.bought, 20);
+  });
+
+  test('code 16: counting switches to manual, stock checks go on, "Try the log again" retries', async () => {
+    const w = makeBrowser();
+    w.logReply = LEVEL_TOO_LOW;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    const today = a.ui.last().today;
+    assert.equal(today.source, 'manual');
+    assert.match(today.sourceText, /^Counted by hand: your key.s access level is too low for the activity log\. A Full Access key is required\.$/);
+    assert.deepEqual(today.buys, [], 'no list of buys while counting by hand');
+    a.app.actions.setBought('7');
+    await w.clock.advance(600000);
+    assert.equal(w.logCalls.length, 1, 'no more log calls');
+    assert.equal(w.calls.length, 21, 'stock checks carry on');
+    assert.equal(a.ui.last().today.bought, 7);
+    assert.equal(a.ui.last().status.stopped, false);
+
+    w.logReply = null;
+    a.app.actions.retryLog();
+    await w.clock.advance(5000);
+    assert.equal(w.logCalls.length, 2);
+    assert.equal(a.ui.last().today.source, 'log');
+    assert.equal(a.ui.last().today.bought, 0);
+  });
+
+  test('saving a new key retries the log too', async () => {
+    const w = makeBrowser();
+    w.logReply = LEVEL_TOO_LOW;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(a.ui.last().today.source, 'manual');
+    w.logReply = null;
+    await a.app.actions.saveKey(FAKE_KEY_2);
+    await w.clock.advance(5000);
+    assert.equal(w.logCalls.length, 2);
+    assert.equal(w.logCalls[1].headers.Authorization, 'ApiKey ' + FAKE_KEY_2);
+    assert.equal(a.ui.last().today.source, 'log');
+  });
+
+  test('a failed read keeps the last count and says so', async () => {
+    const w = makeBrowser();
+    w.buys = [shopBuy(w.clock.now() - 1000, 1318, 20, 113)];
+    const a = openTab(w, 'A');
+    await a.app.start();
+    w.logReply = () => {
+      throw Object.assign(new Error('Timed out'), { kind: 'timeout' });
+    };
+    await w.clock.advance(120000);
+    const today = a.ui.last().today;
+    assert.equal(today.bought, 20);
+    assert.equal(today.source, 'log');
+    assert.match(today.lastError, /^Last log read failed: Timed out/);
+  });
+
+  test('no log reads while paused or stopped', async () => {
+    const w = makeBrowser();
+    w.gm.set('paused', true);
+    const a = openTab(w, 'A');
+    await a.app.start();
+    await w.clock.advance(300000);
+    assert.equal(w.logCalls.length, 0);
+    assert.equal(a.ui.last().today.source, 'pending');
+
+    const w2 = makeBrowser();
+    w2.reply = () => ({ status: 200, text: JSON.stringify({ error: { code: 2, error: 'Incorrect key' } }) });
+    const b = openTab(w2, 'A');
+    await b.app.start();
+    await w2.clock.advance(300000);
+    assert.equal(w2.logCalls.length, 0, 'a rejected key stops the log too');
+  });
+
+  test('the count resets at 00:00 TCT and the new day starts from the log', async () => {
+    const w = makeBrowser();
+    w.clock.t = Date.UTC(2026, 10, 27, 23, 58, 0);
+    w.buys = [shopBuy(w.clock.now() - 1000, 1318, 50, 113)];
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(a.ui.last().today.bought, 50);
+    await w.clock.advance(150000); // 00:00:30 on the 28th, one read after midnight
+    const today = a.ui.last().today;
+    assert.equal(today.bought, 0);
+    assert.deepEqual(today.buys, []);
+    assert.ok(w.logCalls[w.logCalls.length - 1].url.includes('from=' + Date.UTC(2026, 10, 28) / 1000));
+  });
+});

@@ -1,0 +1,116 @@
+import './support/no-network.js';
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApiClient, CITYSHOPS_URL } from '../src/api.js';
+import { RequestError } from '../src/platform.js';
+import { loadFixture, FAKE_KEY, FAKE_KEY_2 } from './support/helpers.js';
+
+// Fake request function: records calls, answers with the given responses in order.
+function fakeRequest(...responses) {
+  const calls = [];
+  const fn = async (url, headers) => {
+    calls.push({ url, headers });
+    const r = responses.length > 1 ? responses.shift() : responses[0];
+    if (r instanceof Error) throw r;
+    return typeof r === 'function' ? r() : r;
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+const ok = (json) => ({ status: 200, text: JSON.stringify(json) });
+const quietLog = { info() {}, warn() {}, error() {} };
+
+describe('fetchCityShops', () => {
+  test('sends the key only in the Authorization header', async () => {
+    const request = fakeRequest(ok(loadFixture()));
+    const api = createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog });
+    const r = await api.fetchCityShops();
+    assert.equal(r.ok, true);
+    assert.equal(r.parsed.items.size, 110);
+    assert.equal(request.calls.length, 1);
+    assert.equal(request.calls[0].url, CITYSHOPS_URL);
+    assert.ok(!request.calls[0].url.includes(FAKE_KEY));
+    assert.deepEqual(request.calls[0].headers, { Authorization: 'ApiKey ' + FAKE_KEY });
+  });
+
+  test('uses the current key on every call', async () => {
+    let key = FAKE_KEY;
+    const request = fakeRequest(ok(loadFixture()));
+    const api = createApiClient({ request, getKey: () => key, log: quietLog });
+    await api.fetchCityShops();
+    key = FAKE_KEY_2;
+    await api.fetchCityShops();
+    assert.equal(request.calls[1].headers.Authorization, 'ApiKey ' + FAKE_KEY_2);
+  });
+
+  test('no key: no request at all', async () => {
+    const request = fakeRequest(ok(loadFixture()));
+    const r = await createApiClient({ request, getKey: () => '', log: quietLog }).fetchCityShops();
+    assert.deepEqual(r, { ok: false, error: { code: 1, kind: 'no-key', message: 'No API key set' } });
+    assert.equal(request.calls.length, 0);
+  });
+
+  test('Torn error with HTTP 200 is returned with its code', async () => {
+    const request = fakeRequest(ok({ error: { code: 2, error: 'Incorrect key' } }));
+    const r = await createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog }).fetchCityShops();
+    assert.deepEqual(r, { ok: false, error: { code: 2, message: 'Incorrect key', kind: 'api' } });
+  });
+
+  test('network error, timeout, invalid JSON and odd shapes have no code', async () => {
+    const cases = [
+      [new RequestError('Network error', 'network'), 'network'],
+      [new RequestError('Request timed out', 'timeout'), 'timeout'],
+      [new Error('plain'), 'network'],
+      [{ status: 502, text: '<html>Bad gateway</html>' }, 'invalid-json'],
+      [ok({ something: 'else' }), 'invalid-response'],
+    ];
+    for (const [resp, kind] of cases) {
+      const r = await createApiClient({ request: fakeRequest(resp), getKey: () => FAKE_KEY, log: quietLog }).fetchCityShops();
+      assert.equal(r.ok, false);
+      assert.equal(r.error.code, null);
+      assert.equal(r.error.kind, kind);
+    }
+  });
+
+  test('log lines never contain the key', async () => {
+    const lines = [];
+    const sink = { log: (s) => lines.push(s), warn: (s) => lines.push(s), error: (s) => lines.push(s) };
+    const { createLogger } = await import('../src/core.js');
+    const request = fakeRequest(new RequestError('failed for ApiKey ' + FAKE_KEY, 'network'));
+    await createApiClient({ request, getKey: () => FAKE_KEY, log: createLogger(() => FAKE_KEY, sink) }).fetchCityShops();
+    assert.ok(lines.length > 0);
+    for (const l of lines) assert.ok(!l.includes(FAKE_KEY), l);
+  });
+});
+
+describe('testKey', () => {
+  test('bad format: no call is made', async () => {
+    const request = fakeRequest(ok(loadFixture()));
+    const api = createApiClient({ request, getKey: () => '', log: quietLog });
+    assert.deepEqual(await api.testKey('too-short'), { ok: false, reason: 'format' });
+    assert.equal(request.calls.length, 0);
+  });
+
+  test('good key: exactly one call with the candidate key', async () => {
+    const request = fakeRequest(ok(loadFixture()));
+    const api = createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog });
+    assert.deepEqual(await api.testKey(FAKE_KEY_2), { ok: true });
+    assert.equal(request.calls.length, 1);
+    assert.equal(request.calls[0].headers.Authorization, 'ApiKey ' + FAKE_KEY_2);
+  });
+
+  test('code 2 means rejected; 16 means unusable; others are errors', async () => {
+    const run = async (code) =>
+      createApiClient({ request: fakeRequest(ok({ error: { code, error: 'x' } })), getKey: () => '', log: quietLog }).testKey(FAKE_KEY);
+    assert.equal((await run(2)).reason, 'rejected');
+    assert.equal((await run(16)).reason, 'unusable');
+    assert.equal((await run(5)).reason, 'error');
+    const net = await createApiClient({ request: fakeRequest(new RequestError('down', 'network')), getKey: () => '', log: quietLog }).testKey(FAKE_KEY);
+    assert.equal(net.reason, 'error');
+  });
+});
+
+test('no-network guard is active in tests', () => {
+  assert.throws(() => fetch('https://api.torn.com/'), /blocked in tests/);
+});

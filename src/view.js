@@ -1,0 +1,451 @@
+// Pure view logic: what the panel and popup show, as data and as HTML strings.
+// No DOM here, so all of it is tested in Node. src/ui.js puts these strings on the page.
+// Every value that comes from the API, the catalog or storage goes through esc().
+import { computeAmounts, currentCount, dayKey, formatDuration, isStale, itemKey, msUntilReset, DAILY_LIMIT, MIN_INTERVAL_SEC, MAX_INTERVAL_SEC } from './core.js';
+import { shopLink } from './catalog.js';
+
+export const MOBILE_MAX_WIDTH = 600;
+export const FAB_SIZE = 48;
+
+// ---------------------------------------------------------------------------
+// Formatting
+
+export function esc(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function formatNumber(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '?';
+  const s = String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return (n < 0 ? '-' : '') + s;
+}
+
+export function formatMoney(n) {
+  return typeof n === 'number' && Number.isFinite(n) ? '$' + formatNumber(n) : '?';
+}
+
+function span(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return s + ' s';
+  if (s < 3600) return Math.floor(s / 60) + ' min';
+  return Math.floor(s / 3600) + ' h ' + (Math.floor(s / 60) % 60) + ' min';
+}
+
+export function formatAgo(ms) {
+  return span(ms) + ' ago';
+}
+
+export function formatIn(ms) {
+  return ms <= 0 ? 'now' : 'in ' + span(ms);
+}
+
+// ---------------------------------------------------------------------------
+// Watch list helpers
+
+export function findEntry(watchList, key) {
+  return (watchList || []).find((e) => itemKey(e.shopId, e.itemId) === key) || null;
+}
+
+// Returns a new watch list. change = { type: 'toggle', key, on } | { type: 'minStock', key, value }
+export function updateWatchList(watchList, change) {
+  const list = (watchList || []).map((e) => ({ ...e }));
+  const [shopId, itemId] = String(change.key).split(':').map(Number);
+  if (!Number.isFinite(shopId) || !Number.isFinite(itemId)) return list;
+  let entry = list.find((e) => e.shopId === shopId && e.itemId === itemId);
+  if (change.type === 'toggle') {
+    if (entry) entry.enabled = !!change.on;
+    else if (change.on) list.push({ itemId, shopId, enabled: true, minStock: 1 });
+  } else if (change.type === 'minStock') {
+    const v = parseWholeNumber(change.value, 1, 1000000);
+    if (v === null) return list;
+    if (!entry) return list;
+    entry.minStock = v;
+  } else if (change.type === 'remove') {
+    return list.filter((e) => e !== entry);
+  }
+  return list;
+}
+
+export function parseWholeNumber(input, min, max) {
+  const s = String(input === null || input === undefined ? '' : input).trim();
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return n >= min && n <= max ? n : null;
+}
+
+export function parseBoughtInput(input) {
+  return parseWholeNumber(input, 0, DAILY_LIMIT);
+}
+
+// Splits "Spray Paint : Black" style names into simple lowercase words.
+export function searchTokens(text) {
+  return String(text || '')
+    .toLowerCase()
+    .split(/[^a-z0-9\u00c0-\u024f]+/)
+    .filter(Boolean);
+}
+
+function matches(queryTokens, item) {
+  if (queryTokens.length === 0) return true;
+  const hay = searchTokens(item.name + ' ' + item.shopName).join(' ');
+  return queryTokens.every((t) => hay.includes(t));
+}
+
+// Status of one item for the panel.
+//   snapshot: { fetchedAt, items: { key: {stock, price} } } or null
+export function itemStatus(snapshot, entry, key, bought) {
+  if (!snapshot || !snapshot.items) return { code: 'unknown', label: 'not checked yet' };
+  const s = snapshot.items[key];
+  if (!s) return { code: 'notListed', label: 'not listed' };
+  const min = Math.max(1, (entry && entry.minStock) || 1);
+  if (s.stock <= 0) return { code: 'out', label: 'out of stock' };
+  if (s.stock < min) return { code: 'below', label: 'below min stock (' + formatNumber(min) + ')' };
+  if (DAILY_LIMIT - bought <= 0) return { code: 'limit', label: 'in stock, daily limit reached' };
+  return { code: 'in', label: 'in stock' };
+}
+
+// Builds the watch list picker: a "Watching" group first, then every shop.
+//   items: merged catalog [{itemId, name, shopId, shopName, price}]
+export function buildWatchGroups({ items, watchList, snapshot, query, bought = 0 }) {
+  const q = searchTokens(query);
+  const byKey = new Map(items.map((i) => [itemKey(i.shopId, i.itemId), i]));
+  const row = (key, base) => {
+    const entry = findEntry(watchList, key);
+    const s = snapshot && snapshot.items ? snapshot.items[key] : null;
+    return {
+      key,
+      itemId: base.itemId,
+      shopId: base.shopId,
+      name: base.name,
+      shopName: base.shopName,
+      price: s && typeof s.price === 'number' ? s.price : base.price,
+      stock: s ? s.stock : null,
+      watched: !!entry,
+      enabled: !!entry && entry.enabled !== false,
+      minStock: entry ? Math.max(1, entry.minStock || 1) : 1,
+      status: itemStatus(snapshot, entry, key, bought),
+    };
+  };
+
+  const watching = [];
+  for (const e of watchList || []) {
+    const key = itemKey(e.shopId, e.itemId);
+    const base = byKey.get(key) || { itemId: e.itemId, shopId: e.shopId, name: 'Item ' + e.itemId, shopName: 'Shop ' + e.shopId, price: null };
+    if (matches(q, base)) watching.push(row(key, base));
+  }
+
+  const shops = new Map();
+  for (const it of items) {
+    const key = itemKey(it.shopId, it.itemId);
+    if (findEntry(watchList, key) || !matches(q, it)) continue;
+    if (!shops.has(it.shopId)) shops.set(it.shopId, { id: 'shop-' + it.shopId, title: it.shopName, shopId: it.shopId, rows: [] });
+    shops.get(it.shopId).rows.push(row(key, it));
+  }
+  const groups = [];
+  if (watching.length) groups.push({ id: 'watching', title: 'Watching', shopId: null, rows: watching });
+  const shopGroups = Array.from(shops.values()).sort((a, b) => a.shopId - b.shopId);
+  for (const g of shopGroups) g.rows.sort((a, b) => a.name.localeCompare(b.name));
+  return groups.concat(shopGroups);
+}
+
+// ---------------------------------------------------------------------------
+// Alert popup
+
+// alert: { id, at, keys } from shared state, or null
+export function buildAlertRows({ alert, items, snapshot, bought = 0, now }) {
+  const keys = alert && Array.isArray(alert.keys) ? alert.keys : [];
+  const byKey = new Map(items.map((i) => [itemKey(i.shopId, i.itemId), i]));
+  const fetchedAt = snapshot ? snapshot.fetchedAt : null;
+  const stale = isStale(fetchedAt, now);
+  const rows = [];
+  for (const key of keys) {
+    const [shopId, itemId] = key.split(':').map(Number);
+    const base = byKey.get(key) || { itemId, shopId, name: 'Item ' + itemId, shopName: 'Shop ' + shopId, price: null };
+    const s = snapshot && snapshot.items ? snapshot.items[key] : null;
+    const stock = s ? s.stock : 0;
+    const price = s && typeof s.price === 'number' ? s.price : base.price;
+    const amounts = computeAmounts({ stock, price, bought });
+    rows.push({
+      key,
+      name: base.name,
+      shopName: base.shopName,
+      stock,
+      price,
+      canBuy: amounts.canBuy,
+      totalCost: amounts.totalCost,
+      remaining: amounts.remaining,
+      link: shopLink(shopId),
+      linkLabel: 'Go to ' + base.shopName,
+    });
+  }
+  const remaining = Math.max(0, DAILY_LIMIT - bought);
+  return {
+    id: alert ? alert.id : null,
+    rows,
+    stale,
+    checkedAgo: fetchedAt ? formatAgo(now - fetchedAt) : 'never',
+    footer: rows.length > 1 ? formatNumber(remaining) + ' left today, shared across all shops' : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Status
+
+const STATUS_TEXT = {
+  ok: 'OK',
+  checking: 'Checking\u2026',
+  paused: 'Paused',
+  idle: 'Not checking: watch list is empty or all items are off',
+  noKey: 'Not checking: no API key',
+  stopped: 'Stopped',
+};
+
+export function buildStatus({ state, now, leader, travelling }) {
+  const st = state || {};
+  const rows = [];
+  const status = st.stopped ? 'Stopped: ' + st.stopped.reason : STATUS_TEXT[st.status] || st.status || 'Starting\u2026';
+  rows.push(['Status', status]);
+  rows.push(['Last check', st.lastCheckAt ? formatAgo(now - st.lastCheckAt) : 'never']);
+  rows.push(['Next check', st.stopped || !st.nextCheckAt ? '\u2014' : formatIn(st.nextCheckAt - now)]);
+  rows.push(['This tab checks', leader ? 'yes' : 'no (another Torn tab does)']);
+  rows.push(['API calls, last 60 s', formatNumber(callsIn(st.calls, now))]);
+  if (st.lastError) rows.push(['Last error', st.lastError.message + ' (' + formatAgo(now - st.lastError.at) + ')']);
+  if (travelling) rows.push(['Travel', 'Flying or abroad: alerts wait until you are back']);
+  return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem) };
+}
+
+function callsIn(calls, now) {
+  return (Array.isArray(calls) ? calls : []).filter((t) => now - t < 60000).length;
+}
+
+// storedCount: {day, bought}. log: the purchase tracker's stored state (or null).
+// items: catalog items, used to name the shops and items in today's buys.
+// source: 'log' (count from the activity log), 'manual' (log can't be used) or 'pending' (no read yet).
+export function buildToday(storedCount, now, log = null, items = []) {
+  const c = currentCount(storedCount, now);
+  const today = { bought: c.bought, limit: DAILY_LIMIT, remaining: DAILY_LIMIT - c.bought, resetIn: formatDuration(msUntilReset(now)) };
+  const l = log || {};
+  const readToday = typeof l.readAt === 'number' && dayKey(l.readAt) === dayKey(now);
+  let source = 'pending';
+  let sourceText = 'Counted by hand until the activity log is read (every 2 min while checking runs).';
+  if (l.mode === 'manual') {
+    source = 'manual';
+    sourceText = 'Counted by hand: ' + (l.reason || 'the activity log can\u2019t be read') + '.';
+  } else if (l.mode === 'log' && readToday) {
+    source = 'log';
+    sourceText = 'From your activity log, read ' + formatAgo(now - l.readAt) + '.';
+  } else if (l.mode === 'log') {
+    sourceText = 'From your activity log; not read yet today.';
+  }
+  const lastError = l.lastError && typeof l.lastError.at === 'number' && (!readToday || l.lastError.at > l.readAt) && l.mode !== 'manual'
+    ? 'Last log read failed: ' + l.lastError.message + ' (' + formatAgo(now - l.lastError.at) + ').'
+    : null;
+  return { ...today, source, sourceText, lastError, buys: source === 'log' && l.day === dayKey(now) ? nameBuys(l.buys, items) : [] };
+}
+
+function nameBuys(buys, items) {
+  const itemNames = new Map();
+  const shopNames = new Map();
+  for (const it of items || []) {
+    if (!itemNames.has(it.itemId)) itemNames.set(it.itemId, it.name);
+    if (!shopNames.has(it.shopId)) shopNames.set(it.shopId, it.shopName);
+  }
+  return (Array.isArray(buys) ? buys : []).map((b) => ({
+    shopName: shopNames.get(b.area) || 'Shop ' + b.area,
+    itemName: itemNames.get(b.item) || 'Item ' + b.item,
+    quantity: b.quantity,
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// HTML
+
+const btn = (action, label, extra = '') =>
+  '<button type="button" class="tssm-btn" data-action="' + esc(action) + '"' + extra + '>' + esc(label) + '</button>';
+
+export function renderStatus(status) {
+  let html = '<dl class="tssm-status">';
+  for (const [k, v] of status.rows) html += '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>';
+  html += '</dl>';
+  if (status.stopped && !status.keyProblem) html += btn('resume', 'Resume checking');
+  return html;
+}
+
+export function renderWatchList(groups) {
+  if (groups.length === 0) return '<p class="tssm-muted">No items match.</p>';
+  let html = '';
+  for (const g of groups) {
+    html += '<section class="tssm-group"><h4>' + esc(g.title) + ' <span class="tssm-muted">(' + g.rows.length + ')</span></h4><ul>';
+    for (const r of g.rows) {
+      const where = g.id === 'watching' ? ' <span class="tssm-muted">' + esc(r.shopName) + '</span>' : '';
+      const stock = r.stock === null ? '' : formatNumber(r.stock) + ' in stock \u00b7 ';
+      html +=
+        '<li class="tssm-item tssm-st-' + esc(r.status.code) + '">' +
+        '<label class="tssm-check"><input type="checkbox" data-action="toggle-watch" data-key="' + esc(r.key) + '"' + (r.enabled ? ' checked' : '') + '>' +
+        '<span class="tssm-name">' + esc(r.name) + where + '</span></label>' +
+        '<span class="tssm-meta">' + esc(stock) + esc(formatMoney(r.price)) + ' \u00b7 ' + esc(r.status.label) + '</span>' +
+        (r.watched
+          ? '<label class="tssm-min">Min stock <input type="number" inputmode="numeric" min="1" step="1" data-action="min-stock" data-key="' + esc(r.key) + '" value="' + esc(r.minStock) + '"></label>' +
+            btn('remove-watch', 'Remove', ' data-key="' + esc(r.key) + '"')
+          : '') +
+        '</li>';
+    }
+    html += '</ul></section>';
+  }
+  return html;
+}
+
+export function renderToday(today) {
+  return (
+    '<p class="tssm-big">Bought today: <strong>' + esc(today.bought) + '</strong> of ' + esc(today.limit) + '</p>' +
+    '<div class="tssm-row">' + btn('bought-minus', '\u2212') + btn('bought-plus', '+') +
+    '<input type="number" inputmode="numeric" min="0" max="100" class="tssm-bought-input" aria-label="Bought today" placeholder="Set to\u2026">' +
+    btn('bought-set', 'Set') + '</div>' +
+    (today.buys && today.buys.length
+      ? '<ul class="tssm-buys">' +
+        today.buys.map((b) => '<li>' + esc(b.shopName) + ': ' + esc(formatNumber(b.quantity)) + ' \u00d7 ' + esc(b.itemName) + '</li>').join('') +
+        '</ul>'
+      : '') +
+    '<p class="' + (today.source === 'manual' ? 'tssm-warn' : 'tssm-muted') + '">' + esc(today.sourceText || '') +
+    (today.source === 'log' ? ' Changes made here are replaced at the next read.' : '') + '</p>' +
+    (today.lastError ? '<p class="tssm-muted">' + esc(today.lastError) + '</p>' : '') +
+    (today.source === 'manual' ? btn('retry-log', 'Try the log again') : '') +
+    '<p class="tssm-muted">Resets in ' + esc(today.resetIn) + ' (00:00 TCT).</p>'
+  );
+}
+
+export function renderOptions(o) {
+  const check = (name, label, on) =>
+    '<label class="tssm-check"><input type="checkbox" data-action="option" data-name="' + esc(name) + '"' + (on ? ' checked' : '') + '>' + esc(label) + '</label>';
+  return (
+    '<label class="tssm-field">Check every <input type="number" inputmode="numeric" min="' + MIN_INTERVAL_SEC + '" max="' + MAX_INTERVAL_SEC +
+    '" step="5" data-action="option" data-name="intervalSec" value="' + esc(o.intervalSec) + '"> seconds (' + MIN_INTERVAL_SEC + '\u2013' + MAX_INTERVAL_SEC + ')</label>' +
+    '<div class="tssm-row">' + check('sound', 'Sound', o.sound) + btn('test-sound', 'Test sound') + '</div>' +
+    (o.canNotify ? check('notify', 'System notification', o.notify) : '') +
+    check('alertOnLoad', 'Alert for items already in stock when Torn opens', o.alertOnLoad) +
+    check('paused', 'Pause all checks', o.paused)
+  );
+}
+
+export function renderKey(k) {
+  if (!k.editable) {
+    return '<p>API key: ' + (k.masked ? 'from Torn PDA (' + esc(k.masked) + ')' : 'not set') + '</p>' +
+      (k.warning ? '<p class="tssm-warn">' + esc(k.warning) + '. Set it in Torn PDA\u2019s settings.</p>' : '');
+  }
+  return (
+    '<p>Saved key: ' + (k.masked ? esc(k.masked) : 'none') + '</p>' +
+    (k.warning ? '<p class="tssm-warn">' + esc(k.warning) + '</p>' : '') +
+    '<div class="tssm-row"><input type="password" class="tssm-key-input" autocomplete="off" spellcheck="false" maxlength="16" placeholder="16-character key" aria-label="API key">' +
+    btn('key-save', 'Save') + (k.masked ? btn('key-remove', 'Remove') : '') + '</div>' +
+    (k.message ? '<p class="' + (k.messageOk ? 'tssm-ok' : 'tssm-warn') + '">' + esc(k.message) + '</p>' : '') +
+    '<p class="tssm-muted">Use a dedicated key named \u201cShop Monitor\u201d. It is kept in your userscript manager\u2019s storage and only sent to api.torn.com.</p>'
+  );
+}
+
+export function renderPopup(vm) {
+  if (!vm.rows.length) return '';
+  let html =
+    '<div class="tssm-popup-head"><strong>(!) In stock</strong>' +
+    '<button type="button" class="tssm-icon" data-action="dismiss-all" aria-label="Dismiss all">\u00d7</button></div>';
+  for (const r of vm.rows) {
+    html +=
+      '<div class="tssm-alert-row">' +
+      '<div class="tssm-alert-title"><strong>' + esc(r.name) + '</strong> <span class="tssm-muted">' + esc(r.shopName) + '</span></div>' +
+      '<dl class="tssm-alert-grid">' +
+      '<dt>' + (vm.stale ? 'Stock when checked' : 'In stock now') + '</dt><dd>' + esc(formatNumber(r.stock)) + '</dd>' +
+      '<dt>Price each</dt><dd>' + esc(formatMoney(r.price)) + '</dd>' +
+      '<dt>You can buy now</dt><dd>' + esc(formatNumber(r.canBuy)) + '</dd>' +
+      '<dt>Total cost</dt><dd>' + esc(formatMoney(r.totalCost)) + '</dd>' +
+      '<dt>Allowance left</dt><dd>' + esc(r.remaining) + ' of ' + DAILY_LIMIT + '</dd>' +
+      '</dl>' +
+      '<div class="tssm-row">' +
+      '<a class="tssm-btn tssm-primary" href="' + esc(r.link) + '">' + esc(r.linkLabel) + '</a>' +
+      btn('snooze', 'Snooze 10 min', ' data-key="' + esc(r.key) + '"') +
+      btn('dismiss', 'Dismiss', ' data-key="' + esc(r.key) + '"') +
+      '</div></div>';
+  }
+  html += '<p class="tssm-muted">Checked ' + esc(vm.checkedAgo) + (vm.stale ? ': stock may have changed since' : '') + '</p>';
+  if (vm.footer) html += '<p class="tssm-muted">' + esc(vm.footer) + '</p>';
+  return html;
+}
+
+// ---------------------------------------------------------------------------
+// Floating button position
+
+// Keeps the button fully on screen. pos: {x, y} in px from the top left, or null.
+export function clampPosition(pos, viewport, size = FAB_SIZE) {
+  const margin = 8;
+  const maxX = Math.max(margin, viewport.width - size - margin);
+  const maxY = Math.max(margin, viewport.height - size - margin);
+  // Default: right edge, 40% down (above where the mobile alert panel starts).
+  const p = pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) ? pos : { x: maxX, y: Math.round(viewport.height * 0.4) };
+  return { x: Math.min(maxX, Math.max(margin, Math.round(p.x))), y: Math.min(maxY, Math.max(margin, Math.round(p.y))) };
+}
+
+// ---------------------------------------------------------------------------
+// Styles. Everything is scoped under #tssm-root with tssm- class names.
+
+export const STYLES = `
+#tssm-root { --tssm-bg: #ffffff; --tssm-fg: #222222; --tssm-muted: #666666; --tssm-line: #d0d0d0;
+  --tssm-accent: #2f7d32; --tssm-accent-fg: #ffffff; --tssm-warn: #b3261e; --tssm-btn: #eeeeee;
+  font: 14px/1.4 Arial, Helvetica, sans-serif; color: var(--tssm-fg); }
+body.dark-mode #tssm-root { --tssm-bg: #2b2b2b; --tssm-fg: #e6e6e6; --tssm-muted: #a8a8a8; --tssm-line: #444444;
+  --tssm-accent: #5fae63; --tssm-accent-fg: #111111; --tssm-warn: #ff8a80; --tssm-btn: #3a3a3a; }
+#tssm-root * { box-sizing: border-box; }
+#tssm-root .tssm-fab { position: fixed; right: 8px; top: 40%; z-index: 2147483002; width: 48px; height: 48px; border-radius: 50%;
+  border: 1px solid var(--tssm-line); background: var(--tssm-bg); color: var(--tssm-fg); font-weight: bold;
+  box-shadow: 0 2px 6px rgba(0,0,0,.3); cursor: pointer; touch-action: none; user-select: none; padding: 0; }
+#tssm-root .tssm-fab.tssm-has-alert { background: var(--tssm-accent); color: var(--tssm-accent-fg); }
+#tssm-root .tssm-panel, #tssm-root .tssm-popup { position: fixed; z-index: 2147483001; background: var(--tssm-bg);
+  color: var(--tssm-fg); border: 1px solid var(--tssm-line); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+#tssm-root .tssm-panel { top: 60px; right: 64px; width: 420px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px; }
+#tssm-root .tssm-popup { top: 60px; right: 64px; width: 360px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px; }
+#tssm-root.tssm-panel-open .tssm-popup { right: 500px; }
+#tssm-root [hidden] { display: none !important; }
+#tssm-root h3 { margin: 0; font-size: 16px; }
+#tssm-root h4 { margin: 12px 0 4px; font-size: 14px; }
+#tssm-root details { border-top: 1px solid var(--tssm-line); padding: 6px 0; }
+#tssm-root summary { cursor: pointer; font-weight: bold; min-height: 32px; line-height: 32px; }
+#tssm-root .tssm-panel-head, #tssm-root .tssm-popup-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+#tssm-root .tssm-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+#tssm-root .tssm-btn { min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid var(--tssm-line); border-radius: 6px;
+  background: var(--tssm-btn); color: var(--tssm-fg); font: inherit; cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; }
+#tssm-root .tssm-primary { background: var(--tssm-accent); color: var(--tssm-accent-fg); border-color: var(--tssm-accent); font-weight: bold; }
+#tssm-root .tssm-icon { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--tssm-fg); font-size: 22px; cursor: pointer; }
+#tssm-root input[type=number], #tssm-root input[type=password], #tssm-root input[type=search] { min-height: 44px; padding: 0 8px; font: inherit;
+  color: var(--tssm-fg); background: var(--tssm-bg); border: 1px solid var(--tssm-line); border-radius: 6px; }
+#tssm-root input[type=number] { width: 90px; }
+#tssm-root input[type=search], #tssm-root .tssm-key-input { flex: 1 1 160px; width: 100%; }
+#tssm-root input[type=checkbox] { width: 20px; height: 20px; margin: 0 8px 0 0; flex: none; }
+#tssm-root .tssm-check { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+#tssm-root .tssm-field { display: block; margin: 6px 0; }
+#tssm-root .tssm-status { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0 0 6px; }
+#tssm-root .tssm-status dt, #tssm-root .tssm-alert-grid dt { color: var(--tssm-muted); }
+#tssm-root .tssm-status dd, #tssm-root .tssm-alert-grid dd { margin: 0; }
+#tssm-root .tssm-group ul { list-style: none; margin: 0; padding: 0; }
+#tssm-root .tssm-item { border-bottom: 1px solid var(--tssm-line); padding: 4px 0; }
+#tssm-root .tssm-meta { display: block; margin-left: 28px; color: var(--tssm-muted); font-size: 13px; }
+#tssm-root .tssm-st-in .tssm-meta { color: var(--tssm-accent); }
+#tssm-root .tssm-min { display: inline-flex; align-items: center; gap: 6px; margin: 4px 6px 0 28px; }
+#tssm-root .tssm-list { max-height: 50vh; overflow-y: auto; }
+#tssm-root .tssm-muted { color: var(--tssm-muted); font-size: 13px; }
+#tssm-root .tssm-buys { margin: 6px 0; padding-left: 20px; }
+#tssm-root .tssm-warn { color: var(--tssm-warn); }
+#tssm-root .tssm-ok { color: var(--tssm-accent); }
+#tssm-root .tssm-big { font-size: 16px; margin: 4px 0; }
+#tssm-root .tssm-alert-row { border-top: 1px solid var(--tssm-line); padding: 8px 0; }
+#tssm-root .tssm-alert-grid { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 6px 0; }
+#tssm-root .tssm-alert-grid dd { text-align: right; font-weight: bold; }
+@media (max-width: 600px) {
+  #tssm-root .tssm-panel { top: 0; left: 0; right: 0; bottom: 0; width: auto; max-height: none; border-radius: 0; }
+  #tssm-root .tssm-popup, #tssm-root.tssm-panel-open .tssm-popup { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 70vh; border-radius: 12px 12px 0 0; }
+  #tssm-root .tssm-list { max-height: none; }
+  #tssm-root.tssm-panel-open .tssm-fab { display: none; }
+}
+`;

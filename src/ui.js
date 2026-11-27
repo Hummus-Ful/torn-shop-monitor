@@ -1,0 +1,271 @@
+// DOM layer: floating button, panel, alert popup, sound, title flash.
+// It only puts HTML from src/view.js on the page and forwards user actions to the app.
+// It never clicks, fills in or reads anything on Torn's own page.
+import {
+  STYLES, renderStatus, renderWatchList, renderToday, renderOptions, renderKey, renderPopup,
+  buildWatchGroups, clampPosition,
+} from './view.js';
+
+const SHELL =
+  '<button type="button" class="tssm-fab" aria-label="Shop Monitor" title="Shop Monitor (drag to move)">Shop</button>' +
+  '<div class="tssm-panel" role="dialog" aria-label="Shop Monitor" hidden>' +
+  '<div class="tssm-panel-head"><h3>Shop Monitor</h3>' +
+  '<button type="button" class="tssm-icon" data-action="close-panel" aria-label="Close">\u00d7</button></div>' +
+  '<details open><summary>Status</summary><div data-part="status"></div></details>' +
+  '<details open><summary>Watch list</summary>' +
+  '<input type="search" class="tssm-search" placeholder="Search items or shops" aria-label="Search items">' +
+  '<div class="tssm-list" data-part="list"></div></details>' +
+  '<details open><summary>Today</summary><div data-part="today"></div></details>' +
+  '<details><summary>Options</summary><div data-part="options"></div></details>' +
+  '<details><summary>API key</summary><div data-part="key"></div></details>' +
+  '</div>' +
+  '<div class="tssm-popup" role="alertdialog" aria-label="In stock" aria-live="assertive" hidden></div>';
+
+export function createUi({ document: doc, window: win, actions }) {
+  const style = doc.createElement('style');
+  style.id = 'tssm-style';
+  style.textContent = STYLES;
+  (doc.head || doc.documentElement).appendChild(style);
+
+  const root = doc.createElement('div');
+  root.id = 'tssm-root';
+  root.innerHTML = SHELL;
+  doc.body.appendChild(root);
+
+  const fab = root.querySelector('.tssm-fab');
+  const panel = root.querySelector('.tssm-panel');
+  const popup = root.querySelector('.tssm-popup');
+  const search = root.querySelector('.tssm-search');
+  const parts = {};
+  for (const el of root.querySelectorAll('[data-part]')) parts[el.getAttribute('data-part')] = el;
+
+  let lastVm = null;
+  const lastHtml = {};
+
+  // ---- Rendering --------------------------------------------------------------
+  // Replaces a part's HTML only when it changed, and never while the user is typing in it.
+  function setPart(name, el, html, force) {
+    if (!force && lastHtml[name] === html) return;
+    const active = doc.activeElement;
+    if (!force && active && el.contains(active) && active.tagName === 'INPUT' && active.type !== 'checkbox') return;
+    el.innerHTML = html;
+    lastHtml[name] = html;
+  }
+
+  function renderPanel(force) {
+    if (!lastVm || panel.hidden) return;
+    const vm = lastVm;
+    setPart('status', parts.status, renderStatus(vm.status), force);
+    setPart('list', parts.list, renderWatchList(buildWatchGroups({ ...vm.watch, query: search.value })), force);
+    setPart('today', parts.today, renderToday(vm.today), force);
+    setPart('options', parts.options, renderOptions(vm.options), force);
+    setPart('key', parts.key, renderKey(vm.key), force);
+  }
+
+  function render(vm) {
+    lastVm = vm;
+    const html = renderPopup(vm.popup);
+    fab.classList.toggle('tssm-has-alert', !!html);
+    setPart('popup', popup, html, false);
+    popup.hidden = !html;
+    if (vm.alertIsNew && doc.hidden) startFlash();
+    if (!pos) place();
+    renderPanel(false);
+  }
+
+  function openPanel() {
+    panel.hidden = false;
+    root.classList.add('tssm-panel-open');
+    renderPanel(true);
+  }
+
+  function closePanel() {
+    panel.hidden = true;
+    root.classList.remove('tssm-panel-open');
+  }
+
+  // ---- Title flash --------------------------------------------------------------
+  let flashTimer = null;
+  let savedTitle = '';
+  function startFlash() {
+    if (flashTimer !== null) return;
+    savedTitle = doc.title;
+    let on = false;
+    flashTimer = win.setInterval(() => {
+      on = !on;
+      doc.title = on ? '(!) In stock' : savedTitle;
+    }, 1000);
+  }
+  function stopFlash() {
+    if (flashTimer === null) return;
+    win.clearInterval(flashTimer);
+    flashTimer = null;
+    doc.title = savedTitle;
+  }
+  doc.addEventListener('visibilitychange', () => {
+    if (!doc.hidden) stopFlash();
+  });
+
+  // ---- Sound --------------------------------------------------------------------
+  // Browsers allow audio only after the user has interacted with the page;
+  // "Test sound" is such an interaction and unlocks it.
+  let audio = null;
+  function playSound() {
+    try {
+      const AC = win.AudioContext || win.webkitAudioContext;
+      if (!AC) return false;
+      if (!audio) audio = new AC();
+      if (audio.state === 'suspended') audio.resume();
+      const t = audio.currentTime;
+      for (const d of [0, 0.25]) {
+        const osc = audio.createOscillator();
+        const gain = audio.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, t + d);
+        gain.gain.exponentialRampToValueAtTime(0.2, t + d + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.18);
+        osc.connect(gain);
+        gain.connect(audio.destination);
+        osc.start(t + d);
+        osc.stop(t + d + 0.2);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function openUrl(url) {
+    try {
+      win.focus();
+    } catch {
+      /* ignore */
+    }
+    win.location.href = url;
+  }
+
+  // ---- Events ---------------------------------------------------------------------
+  const keyOf = (el) => el.getAttribute('data-key');
+
+  root.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    if (!el || !root.contains(el) || el.tagName === 'INPUT') return;
+    const a = el.getAttribute('data-action');
+    if (a === 'close-panel') closePanel();
+    else if (a === 'dismiss') actions.dismiss(keyOf(el));
+    else if (a === 'snooze') actions.snooze(keyOf(el));
+    else if (a === 'dismiss-all') actions.dismissAll();
+    else if (a === 'remove-watch') actions.removeWatch(keyOf(el));
+    else if (a === 'bought-minus') actions.adjustBought(-1);
+    else if (a === 'bought-plus') actions.adjustBought(1);
+    else if (a === 'bought-set') setBoughtFromInput();
+    else if (a === 'retry-log') actions.retryLog();
+    else if (a === 'test-sound') playSound();
+    else if (a === 'key-save') saveKeyFromInput();
+    else if (a === 'key-remove') actions.removeKey();
+    else if (a === 'resume') actions.resume();
+  });
+
+  root.addEventListener('change', (e) => {
+    const el = e.target;
+    const a = el.getAttribute && el.getAttribute('data-action');
+    if (a === 'toggle-watch') actions.toggleWatch(keyOf(el), el.checked);
+    else if (a === 'min-stock') actions.setMinStock(keyOf(el), el.value);
+    else if (a === 'option') {
+      const name = el.getAttribute('data-name');
+      actions.setOption(name, el.type === 'checkbox' ? el.checked : el.value);
+    }
+    if (a) {
+      el.blur();
+      renderPanel(true);
+    }
+  });
+
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !panel.hidden) closePanel();
+    if (e.key !== 'Enter') return;
+    if (e.target.classList.contains('tssm-key-input')) saveKeyFromInput();
+    else if (e.target.classList.contains('tssm-bought-input')) setBoughtFromInput();
+  });
+
+  search.addEventListener('input', () => {
+    if (lastVm) setPart('list', parts.list, renderWatchList(buildWatchGroups({ ...lastVm.watch, query: search.value })), true);
+  });
+
+  function setBoughtFromInput() {
+    const input = root.querySelector('.tssm-bought-input');
+    if (input && actions.setBought(input.value)) input.value = '';
+    renderPanel(true);
+  }
+
+  function saveKeyFromInput() {
+    const input = root.querySelector('.tssm-key-input');
+    if (!input) return;
+    const value = input.value;
+    input.value = ''; // the key never stays in the page longer than needed
+    input.blur();
+    Promise.resolve(actions.saveKey(value)).then(() => renderPanel(true));
+  }
+
+  // ---- Floating button: click opens the panel, drag moves it -------------------------
+  // userPos is where the user put the button; pos is that position kept on screen.
+  // A page can report a 0 x 0 window while it is still loading or hidden: then the
+  // button keeps its CSS default spot until a real size is known.
+  const viewport = () => ({ width: win.innerWidth || 0, height: win.innerHeight || 0 });
+  let userPos = actions.getButtonPos();
+  let pos = null;
+  let drag = null;
+  let suppressClick = false;
+
+  function place() {
+    const vp = viewport();
+    if (vp.width < 100 || vp.height < 100) return;
+    pos = clampPosition(userPos, vp);
+    fab.style.right = 'auto';
+    fab.style.left = pos.x + 'px';
+    fab.style.top = pos.y + 'px';
+  }
+  place();
+
+  fab.addEventListener('pointerdown', (e) => {
+    const r = fab.getBoundingClientRect();
+    drag = { sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };
+    try {
+      fab.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  });
+  fab.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.sx;
+    const dy = e.clientY - drag.sy;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+    drag.moved = true;
+    userPos = { x: drag.ox + dx, y: drag.oy + dy };
+    place();
+  });
+  fab.addEventListener('pointerup', () => {
+    if (drag && drag.moved && pos) {
+      userPos = pos;
+      actions.setButtonPos(pos);
+      suppressClick = true;
+    }
+    drag = null;
+  });
+  fab.addEventListener('pointercancel', () => {
+    drag = null;
+  });
+  fab.addEventListener('click', () => {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    if (panel.hidden) openPanel();
+    else closePanel();
+  });
+  win.addEventListener('resize', place);
+
+  return { render, playSound, openPanel, closePanel, openUrl, root };
+}

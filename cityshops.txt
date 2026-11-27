@@ -1,0 +1,1075 @@
+{
+  "cityshops": [
+    {
+      "id": 100,
+      "name": "Big Al's Gun Shop",
+      "items": [
+        {
+          "id": 2,
+          "name": "Baseball Bat",
+          "price": 200,
+          "stock": {
+            "current": 555,
+            "default": 1000
+          }
+        },
+        {
+          "id": 23,
+          "name": "Benelli M1 Tactical",
+          "price": 4900,
+          "stock": {
+            "current": 633,
+            "default": 1000
+          }
+        },
+        {
+          "id": 28,
+          "name": "Benelli M4 Super",
+          "price": 32000,
+          "stock": {
+            "current": 174,
+            "default": 1000
+          }
+        },
+        {
+          "id": 15,
+          "name": "Beretta M9",
+          "price": 2000,
+          "stock": {
+            "current": 498,
+            "default": 1000
+          }
+        },
+        {
+          "id": 34,
+          "name": "Bulletproof Vest",
+          "price": 50000,
+          "stock": {
+            "current": 228,
+            "default": 1000
+          }
+        },
+        {
+          "id": 173,
+          "name": "Butterfly Knife",
+          "price": 1750,
+          "stock": {
+            "current": 19,
+            "default": 1000
+          }
+        },
+        {
+          "id": 176,
+          "name": "Chain Mail",
+          "price": 4000,
+          "stock": {
+            "current": 452,
+            "default": 1000
+          }
+        },
+        {
+          "id": 10,
+          "name": "Chainsaw",
+          "price": 15000,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 3,
+          "name": "Crowbar",
+          "price": 400,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 7,
+          "name": "Dagger",
+          "price": 2250,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 18,
+          "name": "Fiveseven",
+          "price": 9950,
+          "stock": {
+            "current": 579,
+            "default": 1000
+          }
+        },
+        {
+          "id": 49,
+          "name": "Full Body Armor",
+          "price": 75000,
+          "stock": {
+            "current": 674,
+            "default": 1000
+          }
+        },
+        {
+          "id": 12,
+          "name": "Glock 17",
+          "price": 400,
+          "stock": {
+            "current": 497,
+            "default": 1000
+          }
+        },
+        {
+          "id": 1,
+          "name": "Hammer",
+          "price": 75,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 646,
+          "name": "Hiking Boots",
+          "price": 6700,
+          "stock": {
+            "current": 74,
+            "default": 500
+          }
+        },
+        {
+          "id": 6,
+          "name": "Kitchen Knife",
+          "price": 1500,
+          "stock": {
+            "current": 721,
+            "default": 1000
+          }
+        },
+        {
+          "id": 649,
+          "name": "Leather Boots",
+          "price": 900,
+          "stock": {
+            "current": 495,
+            "default": 1000
+          }
+        },
+        {
+          "id": 650,
+          "name": "Leather Gloves",
+          "price": 750,
+          "stock": {
+            "current": 353,
+            "default": 1000
+          }
+        },
+        {
+          "id": 647,
+          "name": "Leather Helmet",
+          "price": 1250,
+          "stock": {
+            "current": 747,
+            "default": 1000
+          }
+        },
+        {
+          "id": 648,
+          "name": "Leather Pants",
+          "price": 1100,
+          "stock": {
+            "current": 631,
+            "default": 1000
+          }
+        },
+        {
+          "id": 32,
+          "name": "Leather Vest",
+          "price": 2500,
+          "stock": {
+            "current": 706,
+            "default": 1000
+          }
+        },
+        {
+          "id": 29,
+          "name": "M16 A2 Rifle",
+          "price": 53000,
+          "stock": {
+            "current": 369,
+            "default": 1000
+          }
+        },
+        {
+          "id": 27,
+          "name": "M4A1 Colt Carbine",
+          "price": 19500,
+          "stock": {
+            "current": 292,
+            "default": 1000
+          }
+        },
+        {
+          "id": 19,
+          "name": "Magnum",
+          "price": 23000,
+          "stock": {
+            "current": 774,
+            "default": 1000
+          }
+        },
+        {
+          "id": 24,
+          "name": "MP5 Navy",
+          "price": 5600,
+          "stock": {
+            "current": 838,
+            "default": 1000
+          }
+        },
+        {
+          "id": 25,
+          "name": "P90",
+          "price": 9800,
+          "stock": {
+            "current": 429,
+            "default": 1000
+          }
+        },
+        {
+          "id": 5,
+          "name": "Pen Knife",
+          "price": 1000,
+          "stock": {
+            "current": 113,
+            "default": 1000
+          }
+        },
+        {
+          "id": 392,
+          "name": "Pepper Spray",
+          "price": 800,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 33,
+          "name": "Police Vest",
+          "price": 10000,
+          "stock": {
+            "current": 530,
+            "default": 1000
+          }
+        },
+        {
+          "id": 13,
+          "name": "Raven MP25",
+          "price": 550,
+          "stock": {
+            "current": 257,
+            "default": 1000
+          }
+        },
+        {
+          "id": 14,
+          "name": "Ruger 57",
+          "price": 975,
+          "stock": {
+            "current": 949,
+            "default": 1000
+          }
+        },
+        {
+          "id": 22,
+          "name": "Sawed-Off Shotgun",
+          "price": 2400,
+          "stock": {
+            "current": 387,
+            "default": 1000
+          }
+        },
+        {
+          "id": 9,
+          "name": "Scimitar",
+          "price": 8600,
+          "stock": {
+            "current": 168,
+            "default": 1000
+          }
+        },
+        {
+          "id": 30,
+          "name": "Steyr AUG",
+          "price": 99500,
+          "stock": {
+            "current": 675,
+            "default": 1000
+          }
+        },
+        {
+          "id": 16,
+          "name": "USP",
+          "price": 2750,
+          "stock": {
+            "current": 231,
+            "default": 1000
+          }
+        },
+        {
+          "id": 174,
+          "name": "XM8 Rifle",
+          "price": 12500,
+          "stock": {
+            "current": 559,
+            "default": 1000
+          }
+        }
+      ]
+    },
+    {
+      "id": 101,
+      "name": "Sally's Sweet Shop",
+      "items": [
+        {
+          "id": 210,
+          "name": "Bag of Chocolate Kisses",
+          "price": 150,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 209,
+          "name": "Box of Sweet Hearts",
+          "price": 500,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 310,
+          "name": "Lollipop",
+          "price": 25,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "name": "TC Clothing",
+      "items": [
+        {
+          "id": 404,
+          "name": "Bandana",
+          "price": 500,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "name": "Bits 'n' Bobs",
+      "items": [
+        {
+          "id": 180,
+          "name": "Bottle of Beer",
+          "price": 10,
+          "stock": {
+            "current": 0,
+            "default": 5000
+          }
+        },
+        {
+          "id": 181,
+          "name": "Bottle of Champagne",
+          "price": 4500,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 403,
+          "name": "Box of Tissues",
+          "price": 20,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 184,
+          "name": "Bunch of Black Roses",
+          "price": 500,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 97,
+          "name": "Bunch of Flowers",
+          "price": 5,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 129,
+          "name": "Dozen Roses",
+          "price": 300,
+          "stock": {
+            "current": 799,
+            "default": 1000
+          }
+        },
+        {
+          "id": 560,
+          "name": "Fruitcake",
+          "price": 30,
+          "stock": {
+            "current": 0,
+            "default": 250
+          }
+        },
+        {
+          "id": 172,
+          "name": "Gasoline",
+          "price": 95,
+          "stock": {
+            "current": 0,
+            "default": 9999
+          }
+        },
+        {
+          "id": 215,
+          "name": "Kitten Plushie",
+          "price": 50,
+          "stock": {
+            "current": 1649,
+            "default": 2500
+          }
+        },
+        {
+          "id": 64,
+          "name": "Pack of Cuban Cigars",
+          "price": 400,
+          "stock": {
+            "current": 184,
+            "default": 1000
+          }
+        },
+        {
+          "id": 186,
+          "name": "Sheep Plushie",
+          "price": 25,
+          "stock": {
+            "current": 0,
+            "default": 2500
+          }
+        },
+        {
+          "id": 183,
+          "name": "Single Red Rose",
+          "price": 175,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 182,
+          "name": "Soap on a Rope",
+          "price": 50,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 187,
+          "name": "Teddy Bear Plushie",
+          "price": 30,
+          "stock": {
+            "current": 1250,
+            "default": 2500
+          }
+        }
+      ]
+    },
+    {
+      "id": 104,
+      "name": "Jewelry Store",
+      "items": [
+        {
+          "id": 54,
+          "name": "Diamond Ring",
+          "price": 5000,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 53,
+          "name": "Gold Ring",
+          "price": 530,
+          "stock": {
+            "current": 171,
+            "default": 1000
+          }
+        },
+        {
+          "id": 51,
+          "name": "Plain Silver Ring",
+          "price": 100,
+          "stock": {
+            "current": 631,
+            "default": 1000
+          }
+        },
+        {
+          "id": 52,
+          "name": "Sapphire Ring",
+          "price": 300,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        }
+      ]
+    },
+    {
+      "id": 105,
+      "name": "Super Store",
+      "items": [
+        {
+          "id": 956,
+          "name": "Blank DVDs",
+          "price": 80,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 61,
+          "name": "Personal Computer",
+          "price": 1350,
+          "stock": {
+            "current": 686,
+            "default": 1000
+          }
+        },
+        {
+          "id": 417,
+          "name": "RS232 Cable",
+          "price": 30,
+          "stock": {
+            "current": 161,
+            "default": 1000
+          }
+        },
+        {
+          "id": 1123,
+          "name": "Spy Camera",
+          "price": 130,
+          "stock": {
+            "current": 1301,
+            "default": 2500
+          }
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "name": "Cyber Force",
+      "items": []
+    },
+    {
+      "id": 107,
+      "name": "Docks",
+      "items": [
+        {
+          "id": 502,
+          "name": "Alpha Milano 156",
+          "price": 14000,
+          "stock": {
+            "current": 232,
+            "default": 250
+          }
+        },
+        {
+          "id": 503,
+          "name": "Bavaria X5",
+          "price": 35000,
+          "stock": {
+            "current": 76,
+            "default": 250
+          }
+        },
+        {
+          "id": 500,
+          "name": "Bedford Racer",
+          "price": 9000,
+          "stock": {
+            "current": 0,
+            "default": 250
+          }
+        },
+        {
+          "id": 498,
+          "name": "Çagoutte 10-6",
+          "price": 8000,
+          "stock": {
+            "current": 0,
+            "default": 250
+          }
+        },
+        {
+          "id": 82,
+          "name": "Chevalier CZ06",
+          "price": 75000,
+          "stock": {
+            "current": 122,
+            "default": 250
+          }
+        },
+        {
+          "id": 504,
+          "name": "Coche Basurero",
+          "price": 17500,
+          "stock": {
+            "current": 138,
+            "default": 250
+          }
+        },
+        {
+          "id": 511,
+          "name": "Colina Tanprice",
+          "price": 45000000,
+          "stock": {
+            "current": 9,
+            "default": 25
+          }
+        },
+        {
+          "id": 512,
+          "name": "Cosmos EX",
+          "price": 40000,
+          "stock": {
+            "current": 147,
+            "default": 250
+          }
+        },
+        {
+          "id": 79,
+          "name": "Echo Quadrato",
+          "price": 85000,
+          "stock": {
+            "current": 139,
+            "default": 250
+          }
+        },
+        {
+          "id": 509,
+          "name": "Edomondo S2",
+          "price": 40000,
+          "stock": {
+            "current": 142,
+            "default": 250
+          }
+        },
+        {
+          "id": 495,
+          "name": "Nano Pioneer",
+          "price": 9500,
+          "stock": {
+            "current": 0,
+            "default": 250
+          }
+        },
+        {
+          "id": 499,
+          "name": "Papani Colé",
+          "price": 11000,
+          "stock": {
+            "current": 0,
+            "default": 250
+          }
+        },
+        {
+          "id": 514,
+          "name": "Sturmfahrt 111",
+          "price": 95000,
+          "stock": {
+            "current": 121,
+            "default": 250
+          }
+        },
+        {
+          "id": 515,
+          "name": "Tsubasa Impressor",
+          "price": 55000,
+          "stock": {
+            "current": 0,
+            "default": 250
+          }
+        },
+        {
+          "id": 506,
+          "name": "Verpestung Sport",
+          "price": 12500,
+          "stock": {
+            "current": 0,
+            "default": 250
+          }
+        },
+        {
+          "id": 93,
+          "name": "Volt MNG",
+          "price": 38000,
+          "stock": {
+            "current": 0,
+            "default": 250
+          }
+        },
+        {
+          "id": 508,
+          "name": "Volt RS",
+          "price": 55000,
+          "stock": {
+            "current": 135,
+            "default": 250
+          }
+        }
+      ]
+    },
+    {
+      "id": 108,
+      "name": "Post Office",
+      "items": [
+        {
+          "id": 377,
+          "name": "Birthday Wrapping Paper",
+          "price": 30,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 379,
+          "name": "Christmas Wrapping Paper",
+          "price": 30,
+          "stock": {
+            "current": 107,
+            "default": 1000
+          }
+        },
+        {
+          "id": 372,
+          "name": "Empty Box",
+          "price": 5,
+          "stock": {
+            "current": 740,
+            "default": 1000
+          }
+        },
+        {
+          "id": 378,
+          "name": "Generic Wrapping Paper",
+          "price": 20,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        }
+      ]
+    },
+    {
+      "id": 109,
+      "name": "Pawn Shop",
+      "items": []
+    },
+    {
+      "id": 110,
+      "name": "Pharmacy",
+      "items": [
+        {
+          "id": 1143,
+          "name": "Disposable Mask",
+          "price": 5,
+          "stock": {
+            "current": 26,
+            "default": 1000
+          }
+        },
+        {
+          "id": 731,
+          "name": "Empty Blood Bag",
+          "price": 15000,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 463,
+          "name": "Epinephrine",
+          "price": 900000,
+          "stock": {
+            "current": 684,
+            "default": 1000
+          }
+        },
+        {
+          "id": 67,
+          "name": "First Aid Kit",
+          "price": 15000,
+          "stock": {
+            "current": 100,
+            "default": 1000
+          }
+        },
+        {
+          "id": 464,
+          "name": "Melatonin",
+          "price": 300000,
+          "stock": {
+            "current": 207,
+            "default": 1000
+          }
+        },
+        {
+          "id": 66,
+          "name": "Morphine",
+          "price": 20000,
+          "stock": {
+            "current": 467,
+            "default": 1000
+          }
+        },
+        {
+          "id": 465,
+          "name": "Serotonin",
+          "price": 1300000,
+          "stock": {
+            "current": 915,
+            "default": 1000
+          }
+        },
+        {
+          "id": 68,
+          "name": "Small First Aid Kit",
+          "price": 7500,
+          "stock": {
+            "current": 444,
+            "default": 1000
+          }
+        },
+        {
+          "id": 814,
+          "name": "Tyrosine",
+          "price": 600000,
+          "stock": {
+            "current": 835,
+            "default": 1000
+          }
+        }
+      ]
+    },
+    {
+      "id": 111,
+      "name": "Nikeh Performance",
+      "items": [
+        {
+          "id": 330,
+          "name": "Boxing Gloves",
+          "price": 450000000,
+          "stock": {
+            "current": 633,
+            "default": 1000
+          }
+        },
+        {
+          "id": 331,
+          "name": "Dumbbells",
+          "price": 450000000,
+          "stock": {
+            "current": 864,
+            "default": 1000
+          }
+        },
+        {
+          "id": 106,
+          "name": "Parachute",
+          "price": 450000000,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 329,
+          "name": "Skateboard",
+          "price": 450000000,
+          "stock": {
+            "current": 315,
+            "default": 1000
+          }
+        },
+        {
+          "id": 1268,
+          "name": "Vitamins",
+          "price": 80,
+          "stock": {
+            "current": 400,
+            "default": 1000
+          }
+        }
+      ]
+    },
+    {
+      "id": 112,
+      "name": "Recycling Center",
+      "items": []
+    },
+    {
+      "id": 113,
+      "name": "Print Store",
+      "items": [
+        {
+          "id": 1321,
+          "name": "Adhesive Plastic",
+          "price": 25,
+          "stock": {
+            "current": 7556,
+            "default": 9999
+          }
+        },
+        {
+          "id": 1322,
+          "name": "Cardstock",
+          "price": 30,
+          "stock": {
+            "current": 3747,
+            "default": 9999
+          }
+        },
+        {
+          "id": 1318,
+          "name": "Glue",
+          "price": 15,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 1382,
+          "name": "Lanyard",
+          "price": 20,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 856,
+          "name": "Spray Paint : Black",
+          "price": 10,
+          "stock": {
+            "current": 897,
+            "default": 1000
+          }
+        },
+        {
+          "id": 860,
+          "name": "Spray Paint : Blue",
+          "price": 10,
+          "stock": {
+            "current": 68,
+            "default": 250
+          }
+        },
+        {
+          "id": 861,
+          "name": "Spray Paint : Green",
+          "price": 10,
+          "stock": {
+            "current": 149,
+            "default": 250
+          }
+        },
+        {
+          "id": 863,
+          "name": "Spray Paint : Orange",
+          "price": 10,
+          "stock": {
+            "current": 0,
+            "default": 25
+          }
+        },
+        {
+          "id": 858,
+          "name": "Spray Paint : Pink",
+          "price": 10,
+          "stock": {
+            "current": 3,
+            "default": 100
+          }
+        },
+        {
+          "id": 859,
+          "name": "Spray Paint : Purple",
+          "price": 10,
+          "stock": {
+            "current": 70,
+            "default": 100
+          }
+        },
+        {
+          "id": 857,
+          "name": "Spray Paint : Red",
+          "price": 10,
+          "stock": {
+            "current": 250,
+            "default": 250
+          }
+        },
+        {
+          "id": 862,
+          "name": "Spray Paint : White",
+          "price": 10,
+          "stock": {
+            "current": 0,
+            "default": 1000
+          }
+        },
+        {
+          "id": 1290,
+          "name": "Toner",
+          "price": 800,
+          "stock": {
+            "current": 567,
+            "default": 1000
+          }
+        }
+      ]
+    }
+  ]
+}

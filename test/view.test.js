@@ -1,0 +1,282 @@
+import './support/no-network.js';
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  esc, formatNumber, formatMoney, formatAgo, formatIn, updateWatchList, parseBoughtInput, parseWholeNumber,
+  searchTokens, itemStatus, buildWatchGroups, buildAlertRows, buildStatus, buildToday,
+  renderStatus, renderWatchList, renderToday, renderOptions, renderKey, renderPopup, clampPosition, STYLES,
+} from '../src/view.js';
+import { ITEMS, CITY_MAP_URL } from '../src/catalog.js';
+
+const T0 = Date.UTC(2026, 10, 27, 12, 0, 0);
+const GLUE = '113:1318';
+const snap = (items, fetchedAt = T0) => ({ fetchedAt, items });
+
+describe('formatting', () => {
+  test('escaping', () => {
+    assert.equal(esc('<img src=x onerror="a()">&\''), '&lt;img src=x onerror=&quot;a()&quot;&gt;&amp;&#39;');
+    assert.equal(esc(null), '');
+    assert.equal(esc(0), '0');
+  });
+  test('numbers and money', () => {
+    assert.equal(formatNumber(1200), '1,200');
+    assert.equal(formatNumber(45000000), '45,000,000');
+    assert.equal(formatNumber(0), '0');
+    assert.equal(formatNumber(-1500), '-1,500');
+    assert.equal(formatNumber(NaN), '?');
+    assert.equal(formatMoney(1200), '$1,200');
+    assert.equal(formatMoney(null), '?');
+  });
+  test('ages', () => {
+    assert.equal(formatAgo(12000), '12 s ago');
+    assert.equal(formatAgo(185000), '3 min ago');
+    assert.equal(formatAgo(3 * 3600000 + 12 * 60000), '3 h 12 min ago');
+    assert.equal(formatIn(18000), 'in 18 s');
+    assert.equal(formatIn(0), 'now');
+    assert.equal(formatIn(-5), 'now');
+  });
+});
+
+describe('watch list editing', () => {
+  test('toggle on adds an entry, off keeps it disabled', () => {
+    let wl = updateWatchList([], { type: 'toggle', key: GLUE, on: true });
+    assert.deepEqual(wl, [{ itemId: 1318, shopId: 113, enabled: true, minStock: 1 }]);
+    wl = updateWatchList(wl, { type: 'toggle', key: GLUE, on: false });
+    assert.deepEqual(wl, [{ itemId: 1318, shopId: 113, enabled: false, minStock: 1 }]);
+    assert.deepEqual(updateWatchList([], { type: 'toggle', key: GLUE, on: false }), []);
+  });
+  test('min stock accepts whole numbers only', () => {
+    const wl = [{ itemId: 1318, shopId: 113, enabled: true, minStock: 1 }];
+    assert.equal(updateWatchList(wl, { type: 'minStock', key: GLUE, value: '50' })[0].minStock, 50);
+    for (const bad of ['0', '-3', '2.5', 'abc', '']) assert.equal(updateWatchList(wl, { type: 'minStock', key: GLUE, value: bad })[0].minStock, 1);
+    assert.equal(wl[0].minStock, 1, 'input list not mutated');
+  });
+  test('remove and bad keys', () => {
+    const wl = [{ itemId: 1318, shopId: 113, enabled: true }];
+    assert.deepEqual(updateWatchList(wl, { type: 'remove', key: GLUE }), []);
+    assert.deepEqual(updateWatchList(wl, { type: 'toggle', key: 'nonsense', on: true }), wl);
+  });
+  test('bought input: 0 to 100', () => {
+    assert.equal(parseBoughtInput('61'), 61);
+    assert.equal(parseBoughtInput(' 0 '), 0);
+    assert.equal(parseBoughtInput('101'), null);
+    assert.equal(parseBoughtInput('-1'), null);
+    assert.equal(parseBoughtInput('1e2'), null);
+    assert.equal(parseWholeNumber(undefined, 0, 5), null);
+  });
+});
+
+describe('watch list picker', () => {
+  test('search ignores odd spacing and case', () => {
+    assert.deepEqual(searchTokens('Spray Paint : Black'), ['spray', 'paint', 'black']);
+    const groups = buildWatchGroups({ items: ITEMS, watchList: [], snapshot: null, query: 'spray paint black' });
+    assert.equal(groups.length, 1);
+    assert.deepEqual(groups[0].rows.map((r) => r.name), ['Spray Paint : Black']);
+  });
+  test('search matches the shop name too', () => {
+    const groups = buildWatchGroups({ items: ITEMS, watchList: [], snapshot: null, query: 'print store' });
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].title, 'Print Store');
+  });
+  test('accented names are searchable', () => {
+    const groups = buildWatchGroups({ items: ITEMS, watchList: [], snapshot: null, query: 'colé' });
+    assert.equal(groups[0].rows[0].name, 'Papani Colé');
+  });
+  test('watched items come first, grouped shops follow in ID order without them', () => {
+    const wl = [{ itemId: 1318, shopId: 113, enabled: true, minStock: 50 }];
+    const groups = buildWatchGroups({ items: ITEMS, watchList: wl, snapshot: snap({ [GLUE]: { stock: 640, price: 16 } }), query: '' });
+    assert.equal(groups[0].title, 'Watching');
+    assert.deepEqual(groups[0].rows[0], {
+      key: GLUE, itemId: 1318, shopId: 113, name: 'Glue', shopName: 'Print Store', price: 16, stock: 640,
+      watched: true, enabled: true, minStock: 50, status: { code: 'in', label: 'in stock' },
+    });
+    const shopIds = groups.slice(1).map((g) => g.shopId);
+    assert.deepEqual(shopIds, [...shopIds].sort((a, b) => a - b));
+    assert.ok(!groups.find((g) => g.shopId === 113).rows.some((r) => r.key === GLUE));
+    const total = groups.reduce((n, g) => n + g.rows.length, 0);
+    assert.equal(total, 110);
+  });
+  test('a watched item unknown to the catalog still shows', () => {
+    const groups = buildWatchGroups({ items: ITEMS, watchList: [{ itemId: 9999, shopId: 106, enabled: true }], snapshot: null, query: '' });
+    assert.equal(groups[0].rows[0].name, 'Item 9999');
+  });
+  test('item status labels', () => {
+    const s = snap({ a: { stock: 0, price: 1 }, b: { stock: 10, price: 1 }, c: { stock: 640, price: 1 } });
+    assert.equal(itemStatus(null, null, 'a', 0).code, 'unknown');
+    assert.equal(itemStatus(s, null, 'zzz', 0).label, 'not listed');
+    assert.equal(itemStatus(s, null, 'a', 0).label, 'out of stock');
+    assert.equal(itemStatus(s, { minStock: 50 }, 'b', 0).label, 'below min stock (50)');
+    assert.equal(itemStatus(s, null, 'c', 100).label, 'in stock, daily limit reached');
+    assert.equal(itemStatus(s, null, 'c', 99).label, 'in stock');
+  });
+});
+
+describe('alert popup', () => {
+  test('Glue example: 640 in stock, $15, 20 bought', () => {
+    const vm = buildAlertRows({
+      alert: { id: 'x', keys: [GLUE] }, items: ITEMS, snapshot: snap({ [GLUE]: { stock: 640, price: 15 } }, T0 - 12000), bought: 20, now: T0,
+    });
+    assert.equal(vm.rows.length, 1);
+    assert.deepEqual(vm.rows[0], {
+      key: GLUE, name: 'Glue', shopName: 'Print Store', stock: 640, price: 15, canBuy: 80, totalCost: 1200, remaining: 80,
+      link: 'https://www.torn.com/shops.php?step=printstore', linkLabel: 'Go to Print Store',
+    });
+    assert.equal(vm.checkedAgo, '12 s ago');
+    assert.equal(vm.stale, false);
+    assert.equal(vm.footer, null);
+    const html = renderPopup(vm);
+    for (const s of ['640', '$15', '80', '$1,200', '80 of 100', 'Go to Print Store', '12 s ago', 'In stock now']) assert.ok(html.includes(s), s);
+  });
+  test('several items: shared allowance footer, known shop link', () => {
+    const vm = buildAlertRows({
+      alert: { id: 'x', keys: [GLUE, '110:66'] }, items: ITEMS, snapshot: snap({ [GLUE]: { stock: 5, price: 15 } }), bought: 20, now: T0,
+    });
+    assert.equal(vm.footer, '80 left today, shared across all shops');
+    assert.equal(vm.rows[1].link, 'https://www.torn.com/shops.php?step=pharmacy');
+    assert.equal(vm.rows[1].canBuy, 0, 'not in snapshot: treated as 0 in stock');
+  });
+  test('stock older than 2 minutes is not shown as "in stock now"', () => {
+    const vm = buildAlertRows({ alert: { id: 'x', keys: [GLUE] }, items: ITEMS, snapshot: snap({ [GLUE]: { stock: 5, price: 15 } }, T0 - 121000), now: T0 });
+    assert.equal(vm.stale, true);
+    const html = renderPopup(vm);
+    assert.ok(!html.includes('In stock now'));
+    assert.ok(html.includes('stock may have changed'));
+  });
+  test('no alert, no popup', () => {
+    const vm = buildAlertRows({ alert: null, items: ITEMS, snapshot: null, now: T0 });
+    assert.equal(renderPopup(vm), '');
+  });
+  test('names from the API are escaped in every view', () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    const items = [{ itemId: 1, shopId: 106, name: evil, shopName: evil, price: 1 }];
+    const vm = buildAlertRows({ alert: { id: 'x', keys: ['106:1'] }, items, snapshot: snap({ '106:1': { stock: 1, price: 1 } }), now: T0 });
+    const groups = buildWatchGroups({ items, watchList: [{ itemId: 1, shopId: 106, enabled: true }], snapshot: null, query: '' });
+    for (const html of [renderPopup(vm), renderWatchList(groups)]) {
+      assert.ok(!html.includes('<img'), html);
+      assert.ok(html.includes('&lt;img'));
+    }
+    const st = renderStatus(buildStatus({ state: { status: evil, lastError: { at: T0, message: evil } }, now: T0, leader: true }));
+    assert.ok(!st.includes('<img'));
+  });
+  test('popup buttons: shop link, snooze, dismiss, dismiss all', () => {
+    const vm = buildAlertRows({ alert: { id: 'x', keys: [GLUE] }, items: ITEMS, snapshot: snap({ [GLUE]: { stock: 5, price: 15 } }), now: T0 });
+    const html = renderPopup(vm);
+    assert.ok(html.includes('href="https://www.torn.com/shops.php?step=printstore"'));
+    const unknown = buildAlertRows({ alert: { id: 'y', keys: ['999:1'] }, items: ITEMS, snapshot: snap({ '999:1': { stock: 1, price: 1 } }), now: T0 });
+    assert.equal(unknown.rows[0].link, CITY_MAP_URL);
+    assert.ok(html.includes('data-action="snooze" data-key="113:1318"'));
+    assert.ok(html.includes('data-action="dismiss" data-key="113:1318"'));
+    assert.ok(html.includes('data-action="dismiss-all"'));
+  });
+});
+
+describe('panel sections', () => {
+  test('status rows', () => {
+    const state = { status: 'ok', lastCheckAt: T0 - 12000, nextCheckAt: T0 + 18000, calls: [T0 - 70000, T0 - 30000, T0 - 1000] };
+    const s = buildStatus({ state, now: T0, leader: true });
+    assert.deepEqual(s.rows, [
+      ['Status', 'OK'], ['Last check', '12 s ago'], ['Next check', 'in 18 s'], ['This tab checks', 'yes'], ['API calls, last 60 s', '2'],
+    ]);
+    const stopped = buildStatus({ state: { stopped: { reason: 'API key rejected', keyProblem: true }, nextCheckAt: null }, now: T0, leader: false });
+    assert.equal(stopped.rows[0][1], 'Stopped: API key rejected');
+    assert.equal(stopped.rows[2][1], '—');
+    assert.equal(stopped.keyProblem, true);
+    assert.ok(!renderStatus(stopped).includes('resume'), 'key problems need a new key, not Resume');
+    assert.ok(renderStatus(buildStatus({ state: { stopped: { reason: 'Key owner is inactive', keyProblem: false } }, now: T0 })).includes('data-action="resume"'));
+    assert.ok(buildStatus({ state: {}, now: T0, travelling: true }).rows.some((r) => r[0] === 'Travel'));
+  });
+  test('today: count, reset time', () => {
+    const t = Date.UTC(2026, 10, 27, 20, 48);
+    const today = buildToday({ day: '2026-11-27', bought: 20 }, t);
+    assert.deepEqual(
+      { bought: today.bought, limit: today.limit, remaining: today.remaining, resetIn: today.resetIn, source: today.source, buys: today.buys },
+      { bought: 20, limit: 100, remaining: 80, resetIn: '3 h 12 min', source: 'pending', buys: [] },
+    );
+    assert.equal(buildToday({ day: '2026-11-26', bought: 20 }, t).bought, 0);
+    const html = renderToday(buildToday({ day: '2026-11-27', bought: 20 }, t));
+    assert.ok(html.includes('<strong>20</strong> of 100'));
+    assert.ok(html.includes('Resets in 3 h 12 min'));
+  });
+  test('today: source of the count and the list of buys', () => {
+    const t = Date.UTC(2026, 10, 27, 20, 48);
+    const items = [{ itemId: 1318, name: 'Glue', shopId: 113, shopName: 'Print Store', price: 15 }];
+    const log = { mode: 'log', day: '2026-11-27', readAt: t - 65000, buys: [{ area: 113, item: 1318, quantity: 20 }, { area: 999, item: 5, quantity: 1 }] };
+    const fromLog = buildToday({ day: '2026-11-27', bought: 21 }, t, log, items);
+    assert.equal(fromLog.source, 'log');
+    assert.equal(fromLog.sourceText, 'From your activity log, read 1 min ago.');
+    assert.deepEqual(fromLog.buys, [
+      { shopName: 'Print Store', itemName: 'Glue', quantity: 20 },
+      { shopName: 'Shop 999', itemName: 'Item 5', quantity: 1 },
+    ]);
+    const html = renderToday(fromLog);
+    assert.ok(html.includes('<li>Print Store: 20 × Glue</li>'));
+    assert.ok(html.includes('replaced at the next read'));
+    assert.ok(!html.includes('retry-log'));
+
+    const manual = buildToday({ day: '2026-11-27', bought: 21 }, t, { ...log, mode: 'manual', reason: 'your key’s access level is too low for the activity log' }, items);
+    assert.equal(manual.source, 'manual');
+    assert.deepEqual(manual.buys, [], 'an old list would not match a count kept by hand');
+    assert.ok(renderToday(manual).includes('data-action="retry-log"'));
+    assert.ok(renderToday(manual).includes('<p class="tssm-warn">Counted by hand:'), 'shown in red');
+    assert.ok(!html.includes('tssm-warn'), 'not red when counted from the log');
+
+    const failed = buildToday({ day: '2026-11-27', bought: 21 }, t, { ...log, lastError: { at: t - 5000, message: 'Timed out' } }, items);
+    assert.equal(failed.lastError, 'Last log read failed: Timed out (5 s ago).');
+    assert.equal(failed.buys.length, 2, 'the last good read still stands');
+
+    const yesterday = buildToday({ day: '2026-11-26', bought: 50 }, t, { ...log, day: '2026-11-26', readAt: t - 86400000 }, items);
+    assert.equal(yesterday.bought, 0);
+    assert.equal(yesterday.sourceText, 'From your activity log; not read yet today.');
+    assert.deepEqual(yesterday.buys, []);
+
+    const xss = buildToday({ day: '2026-11-27', bought: 1 }, t, { ...log, buys: [{ area: 113, item: 1318, quantity: 1 }] }, [{ ...items[0], name: '<img src=x>' }]);
+    assert.ok(!renderToday(xss).includes('<img'));
+  });
+  test('options reflect settings; notification switch only when available', () => {
+    const o = { intervalSec: 45, sound: true, notify: false, alertOnLoad: true, paused: false, canNotify: false };
+    const html = renderOptions(o);
+    assert.ok(html.includes('value="45"'));
+    assert.ok(!html.includes('data-name="notify"'));
+    assert.ok(renderOptions({ ...o, canNotify: true }).includes('data-name="notify"'));
+    assert.ok(html.includes('data-action="test-sound"'));
+  });
+  test('key section: masked key only, password field, PDA read-only', () => {
+    const html = renderKey({ editable: true, masked: 'Test…', warning: null, message: null });
+    assert.ok(html.includes('Test…'));
+    assert.ok(html.includes('type="password"'));
+    assert.ok(html.includes('autocomplete="off"'));
+    assert.ok(!html.includes('value='), 'the key field is never pre-filled');
+    const pda = renderKey({ editable: false, masked: '', warning: 'No API key set in Torn PDA' });
+    assert.ok(!pda.includes('<input'));
+    assert.ok(pda.includes('Torn PDA'));
+  });
+});
+
+describe('floating button position', () => {
+  const vp = { width: 1000, height: 800 };
+  test('default: right edge, 40% down', () => {
+    assert.deepEqual(clampPosition(null, vp), { x: 944, y: 320 });
+  });
+  test('kept on screen', () => {
+    assert.deepEqual(clampPosition({ x: -50, y: 5000 }, vp), { x: 8, y: 744 });
+    assert.deepEqual(clampPosition({ x: 300.4, y: 200.6 }, vp), { x: 300, y: 201 });
+    assert.deepEqual(clampPosition({ x: 900, y: 700 }, { width: 375, height: 600 }), { x: 319, y: 544 });
+  });
+});
+
+describe('styles', () => {
+  test('every rule is scoped under #tssm-root', () => {
+    const selectors = [...STYLES.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((s) => !s.startsWith('@media'));
+    assert.ok(selectors.length > 20);
+    for (const group of selectors) {
+      for (const sel of group.split(',').map((s) => s.trim())) {
+        assert.match(sel, /^(body\.dark-mode )?#tssm-root\b/, sel);
+      }
+    }
+  });
+  test('mobile layout under 600 px, 44 px touch targets, dark mode', () => {
+    assert.ok(STYLES.includes('@media (max-width: 600px)'));
+    assert.ok(STYLES.includes('min-height: 44px'));
+    assert.ok(STYLES.includes('body.dark-mode #tssm-root'));
+  });
+});

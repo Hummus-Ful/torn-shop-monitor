@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torn (built userscript preview)</title>
+<style>
+  body { margin: 0; font: 14px Arial, sans-serif; background: #f2f2f2; color: #222; }
+  .fake-torn { padding: 16px; max-width: 760px; }
+  .dev { position: fixed; left: 8px; bottom: 8px; background: #fffbe6; border: 1px solid #c9b458; border-radius: 6px;
+    padding: 8px; font-size: 13px; max-width: 520px; }
+  .dev button { margin: 2px; min-height: 32px; }
+  .dev .log { max-height: 90px; overflow-y: auto; font-family: monospace; font-size: 12px; margin-top: 4px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="fake-torn">
+  <h1>Fake Torn page: built userscript</h1>
+  <p>Loads <code>dist/torn-shop-monitor.user.js</code> (run <code>npm run build</code> first) the way a
+  userscript manager would, with fake <code>GM_*</code> functions. The fake
+  <code>GM_xmlhttpRequest</code> answers from the local fixture; nothing contacts Torn.</p>
+</div>
+<div class="dev">
+  <strong>Built script preview</strong> <span id="calls">0 fake API calls</span><br>
+  <button data-glue="640">Glue: 640 in stock</button>
+  <button data-glue="0">Glue: sold out</button>
+  <button id="reset">Reset</button>
+  <div class="log" id="log"></div>
+</div>
+<script>
+  // Fake userscript manager. Classic script, like a real manager's sandbox globals.
+  (async function () {
+    var PREFIX = 'built.gm.';
+    var logEl = document.getElementById('log');
+    function log(s) { logEl.textContent = new Date().toLocaleTimeString() + ' ' + s + '\n' + logEl.textContent; }
+    var fixture = await (await fetch('/test/fixtures/cityshops.json')).json();
+    var glue = Number(sessionStorage.getItem('built.glue') || 0);
+    var calls = 0;
+
+    window.GM_getValue = function (k, d) { var r = localStorage.getItem(PREFIX + k); return r === null ? d : JSON.parse(r); };
+    window.GM_setValue = function (k, v) { localStorage.setItem(PREFIX + k, JSON.stringify(v === undefined ? null : v)); };
+    window.GM_notification = function (o) { log('Notification: ' + o.title + ' / ' + o.text); };
+    window.GM_registerMenuCommand = function (name) { log('Menu command: ' + name); };
+    window.GM_xmlhttpRequest = function (opts) {
+      calls++;
+      document.getElementById('calls').textContent = calls + ' fake API calls';
+      log(opts.method + ' ' + opts.url.replace('https://api.torn.com', '') + ' timeout=' + opts.timeout + ' anonymous=' + opts.anonymous);
+      var data = JSON.parse(JSON.stringify(fixture));
+      data.cityshops.find(function (s) { return s.id === 113; }).items.find(function (i) { return i.id === 1318; }).stock.current = glue;
+      setTimeout(function () { opts.onload({ status: 200, responseText: JSON.stringify(data) }); }, 200);
+    };
+
+    if (GM_getValue('apiKey', null) === null) {
+      GM_setValue('apiKey', 'PreviewKey000001'); // made up
+      GM_setValue('watchList', [{ itemId: 1318, shopId: 113, enabled: true, minStock: 1 }]);
+    }
+
+    function checkNow() {
+      var st = JSON.parse(localStorage.getItem('tssm.state') || '{}');
+      st.nextCheckAt = null;
+      localStorage.setItem('tssm.state', JSON.stringify(st));
+    }
+    document.querySelectorAll('[data-glue]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        glue = Number(b.getAttribute('data-glue'));
+        sessionStorage.setItem('built.glue', String(glue));
+        log('Fake stock: Glue = ' + glue);
+        checkNow();
+      });
+    });
+    document.getElementById('reset').addEventListener('click', function () {
+      Object.keys(localStorage).forEach(function (k) { if (k.indexOf('tssm.') === 0 || k.indexOf(PREFIX) === 0) localStorage.removeItem(k); });
+      sessionStorage.clear();
+      location.reload();
+    });
+
+    var s = document.createElement('script');
+    s.src = '/dist/torn-shop-monitor.user.js';
+    s.onerror = function () { log('Could not load dist/torn-shop-monitor.user.js: run npm run build'); };
+    document.body.appendChild(s);
+  })();
+</script>
+</body>
+</html>

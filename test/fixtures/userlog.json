@@ -1,0 +1,106 @@
+{
+  "log": [
+    {
+      "id": "AnonLogEntry00000001",
+      "timestamp": 1795791600,
+      "details": {
+        "id": 4200,
+        "title": "Item shop buy",
+        "category": "Shops"
+      },
+      "data": {
+        "item": 731,
+        "quantity": 100,
+        "cost_each": 15000,
+        "cost_total": 1500000,
+        "area": 110
+      },
+      "params": {
+        "color": "green"
+      }
+    },
+    {
+      "id": "AnonLogEntry00000002",
+      "timestamp": 1795726800,
+      "details": {
+        "id": 4200,
+        "title": "Item shop buy",
+        "category": "Shops"
+      },
+      "data": {
+        "item": 180,
+        "quantity": 100,
+        "cost_each": 10,
+        "cost_total": 1000,
+        "area": 103
+      },
+      "params": {
+        "color": "green"
+      }
+    },
+    {
+      "id": "AnonLogEntry00000003",
+      "timestamp": 1795600800,
+      "details": {
+        "id": 4200,
+        "title": "Item shop buy",
+        "category": "Shops"
+      },
+      "data": {
+        "item": 956,
+        "quantity": 100,
+        "cost_each": 80,
+        "cost_total": 8000,
+        "area": 105
+      },
+      "params": {
+        "color": "green"
+      }
+    },
+    {
+      "id": "AnonLogEntry00000004",
+      "timestamp": 1795528800,
+      "details": {
+        "id": 4200,
+        "title": "Item shop buy",
+        "category": "Shops"
+      },
+      "data": {
+        "item": 956,
+        "quantity": 100,
+        "cost_each": 80,
+        "cost_total": 8000,
+        "area": 105
+      },
+      "params": {
+        "color": "green"
+      }
+    },
+    {
+      "id": "AnonLogEntry00000005",
+      "timestamp": 1795471200,
+      "details": {
+        "id": 4200,
+        "title": "Item shop buy",
+        "category": "Shops"
+      },
+      "data": {
+        "item": 180,
+        "quantity": 100,
+        "cost_each": 10,
+        "cost_total": 1000,
+        "area": 103
+      },
+      "params": {
+        "color": "green"
+      }
+    }
+  ],
+  "_metadata": {
+    "links": {
+      "prev": "https://api.torn.com/v2/user/log?&limit=5&log=4200&nanostamp=1795471200000000000",
+      "next": null
+    },
+    "nanostamp": "1795471200000000000"
+  }
+}
