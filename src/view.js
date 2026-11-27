@@ -396,7 +396,8 @@ export function clampPosition(pos, viewport, size = FAB_SIZE) {
 }
 
 // ---------------------------------------------------------------------------
-// Styles. Everything is scoped under #tssm-root with tssm- class names.
+// Styles. Everything is scoped under #tssm-root with tssm- class names, except the few rules
+// for our row in Torn's sidebar, scoped under its own .tssm-nav class (src/sidebar.js).
 
 export const STYLES = `
 #tssm-root { --tssm-bg: #ffffff; --tssm-fg: #222222; --tssm-muted: #666666; --tssm-line: #d0d0d0;
@@ -450,6 +451,11 @@ body.dark-mode #tssm-root { --tssm-bg: #2b2b2b; --tssm-fg: #e6e6e6; --tssm-muted
 #tssm-root .tssm-alert-row { border-top: 1px solid var(--tssm-line); padding: 8px 0; }
 #tssm-root .tssm-alert-grid { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 6px 0; }
 #tssm-root .tssm-alert-grid dd { text-align: right; font-weight: bold; }
+.tssm-nav .tssm-nav-badge { display: inline-block; margin-left: 6px; padding: 0 5px; min-width: 16px; border-radius: 8px;
+  font: bold 11px/16px Arial, Helvetica, sans-serif; text-align: center; color: #ffffff; background: #2f7d32; vertical-align: middle; }
+.tssm-nav .tssm-nav-badge.tssm-nav-stopped { background: #b3261e; }
+.tssm-nav .tssm-nav-badge[hidden] { display: none !important; }
+.tssm-nav .tssm-nav-icon { width: 16px; height: 16px; }
 @media (max-width: 600px) {
   #tssm-root .tssm-panel { top: 0; left: 0; right: 0; bottom: 0; width: auto; max-height: none; border-radius: 0; }
   #tssm-root .tssm-popup, #tssm-root.tssm-panel-open .tssm-popup { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 70vh; border-radius: 12px 12px 0 0; }

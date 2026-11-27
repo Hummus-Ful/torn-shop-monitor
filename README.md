@@ -17,6 +17,7 @@ anything in. See [PLAN.md](PLAN.md) for the full design.
 | 7. Desktop live check | Done: Chrome + Tampermonkey with a real key (key check, one leader across two tabs, handover, real alert, shop link, snooze and dismiss) |
 | 8. Purchase tracking | Built, tested; checked in the dev preview. Live check done: the log needs a **Full Access** key, and `from` filters by time |
 | 9. Mobile check, release 1.0 | Built, tested: PDA notifications off, catch-up when a page comes back, "Running in" status row, version 1.0.0, Greasy Fork header. Torn PDA (Android) check passed (all 11 steps, 2026-11-27, with v1.0.0-rc.2 from Greasy Fork), so `PDA_httpGet` sends the `Authorization` header. Released as v1.0.0 |
+| 1.1 Sidebar entry | Done: built, tested, checked in the dev preview. Live check passed (2026-11-28, v1.1.0-rc.2 from Greasy Fork) on desktop (Tampermonkey) and Torn PDA: row at the end of the Areas list, opens the panel, badge, dark mode, works next to TornTools and T.E.S. Released as v1.1.0 |
 
 ## Install
 
@@ -33,7 +34,9 @@ The desktop steps were confirmed on real Torn in milestone 7 (Chrome + Tampermon
 
 1. Open the userscript manager's dashboard and create a new script (the **+** tab).
 2. Replace everything in the editor with the contents of `dist/torn-shop-monitor.user.js`, then save.
-3. Open any torn.com page. A round **Shop** button appears on the right.
+3. Open any torn.com page. A **Shop Monitor** row appears at the end of Torn's Areas menu
+   (in the mobile menu on phones). On a page without Torn's sidebar, a round **Shop** button
+   appears on the right instead.
 4. On the first check, the manager asks to allow requests to `api.torn.com`. Choose
    **Always allow domain** (only this domain; the script's `@connect` allows nothing else).
 5. Open the panel, paste a key into **API key** and press **Save**. Use a dedicated key named
@@ -82,13 +85,13 @@ identify a script by them, and changing either installs a second copy next to th
 
 On Torn PDA for Android, with the 1.0.0 build. Each step is a yes or no; note anything odd.
 
-1. Install as above. The Shop button appears on the right of a Torn page.
+1. Install as above. The **Shop Monitor** row appears at the end of the mobile menu's areas.
 2. Status shows **Running in: Torn PDA**; API key shows the PDA key masked, with no warning.
 3. Tick one item and wait 30 s. Status is **OK** and Last check updates. This proves Torn PDA
    sends the `Authorization` header (`PDA_httpGet(url, headers)`). If instead it says **API key
    rejected**, PDA ignored the header: stop here and report it (the key would otherwise have to go
    in the URL, which the script avoids).
-4. Drag the Shop button; leave and reopen Torn; it stays where it was put.
+4. Open Torn's menu and tap **Shop Monitor**: the panel opens. (Before 1.1: drag the Shop button.)
 5. The panel opens full screen; text is readable and buttons are easy to tap.
 6. Watch an item that restocks often (or set Min stock low on one in stock and reload, with
    "alert for items already in stock" on). The popup shows at the bottom: stock, price, can buy,
@@ -143,7 +146,10 @@ node scripts/serve.mjs
 Then open http://127.0.0.1:5178/dev/preview.html. The page runs the real script on a fake Torn
 page with a fake API that answers from the fixture. Buttons on the page restock or sell out
 Glue, simulate errors (key rejected, rate limit, network), add fake shop buys to a fake activity
-log, make the next log reply "access level too low" (code 16) and switch dark mode. The server only
+log, make the next log reply "access level too low" (code 16) and switch dark mode. A fake Torn
+sidebar (same class-name patterns as torn.com, made-up hashes) shows the **Shop Monitor** row;
+**Redraw sidebar** replaces it like a React re-render, **Remove sidebar** shows the fallback
+button, and under 600 px a **Menu (mobile)** button opens the fake mobile menu. The server only
 listens on 127.0.0.1 and only serves `dev/`, `dist/`, `src/` and `test/`.
 
 http://127.0.0.1:5178/dev/userscript.html loads the **built** file instead, with fake `GM_*`
@@ -168,7 +174,8 @@ src/api.js          cityshops and purchase log client, key test
 src/purchases.js    purchase log: URL, parsing, today's count, the 2-minute tracker
 src/leader.js       leader-tab lock, shared state, polling loop
 src/view.js         pure view logic: panel/popup data, HTML strings, styles (tested in Node)
-src/ui.js           DOM layer: floating button, panel, popup, sound, title flash
+src/sidebar.js      "Shop Monitor" row in Torn's sidebar menu (desktop and mobile), badge, watcher
+src/ui.js           DOM layer: sidebar row, fallback floating button, panel, popup, sound, title flash
 src/main.js         createApp() wiring (tested with a fake UI) and boot() for the browser
 scripts/gen-catalog.mjs   catalog generator
 scripts/ascii-escape.mjs  rewrites non-ASCII characters as \u escapes
@@ -259,8 +266,35 @@ joins them into one file and removes the `import`/`export` lines.
 - **Release 1.0 known limits** (kept on purpose): travel detection is a stand-in that always says
   "not travelling"; error codes 1, 8, 9, 10, 13, 16, 17 and 18 aren't checked against Torn's docs
   page yet; there is no page-`fetch` fallback without a userscript manager.
+- **Sidebar row instead of the floating button (1.1).** `src/sidebar.js` adds a **Shop Monitor**
+  row to Torn's "Areas" menu (`[class*="areas___"]`) and to the mobile menu
+  (`#fly-out-panel [class*="areasMobile"]`), appended at the **end of the list**. Torn's class names end in a hash that changes with Torn releases, so menus are found by
+  partial class name and rows by their `nav-...` ids. The row is built from **empty copies** of a
+  Torn row's own elements (row > areaRow > link > icon wrap + name), so it looks like Torn's rows
+  in light and dark mode, with our own shop icon filled with Torn's icon gradient. Torn's
+  `active...` (current page) and `attention...` classes are not copied. Clicking it opens or
+  closes the panel and never navigates. A badge shows the number of items in the alert popup, or a
+  red "!" when checking has stopped.
+- **The row is put back after Torn redraws the sidebar** (React): a `MutationObserver` on the page
+  re-checks 250 ms after changes, plus a repair check every 5 s. A check only looks for our row, so
+  it is cheap, and our own insert can't loop.
+- **The row is appended once and never moved.** Rows that Torn or other scripts (TornTools,
+  Fortie) add later may end up below it; that's fine. Keeping it last by moving it back was tried
+  and dropped: it moved too much, and two scripts that both force "last" keep swapping places.
+  After a redraw the row is appended again, so it is at the end again then.
+- **Fallback floating button.** It shows only when no row can be reached: no visible desktop row
+  and no row in the mobile menu (that menu is hidden until opened but counts as reachable). Its
+  drag and saved position work as before.
+- **Approach cross-checked** against a saved torn.com page (desktop, dark mode) and the
+  "-Fortie- Torn Enhancement Suite" script on Greasy Fork, which does the same (that script has no
+  license, so only the approach was used, no code). Unlike it, we don't copy the Home row's
+  `active` class, which made its entry look like the current page.
 
 ## Gotchas
+- **Torn's mobile menu selector** `#fly-out-panel [class*="areasMobile"]` came from the Fortie
+  script (the saved torn.com page was desktop only); the Torn PDA live check (1.1) confirmed the
+  row shows there. If Torn's markup changes, the fallback button appears, so the panel can always
+  be opened.
 
 - **`\u` escapes written by Claude Code's file tool were turned into the real characters**
   (`…` became `...` as one character, `×` became a multiplication sign). The source looked

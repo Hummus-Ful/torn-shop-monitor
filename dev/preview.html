@@ -13,13 +13,32 @@
     border-radius: 6px; padding: 8px; max-width: 520px; font-size: 13px; }
   .dev button { margin: 2px; min-height: 32px; }
   .dev .log { max-height: 90px; overflow-y: auto; font-family: monospace; font-size: 12px; margin-top: 4px; }
+  /* Fake Torn sidebar (class patterns as on torn.com, made-up hashes) */
+  .layout { display: flex; align-items: flex-start; }
+  #sidebar { width: 172px; flex: none; margin: 8px; background: #e6e6e6; border-radius: 5px; }
+  body.dark-mode #sidebar { background: #333; }
+  [class*="header___"] h2 { margin: 0; padding: 6px 10px; font-size: 13px; background: #ccc; border-radius: 5px 5px 0 0; }
+  body.dark-mode [class*="header___"] h2 { background: #444; }
+  [class*="areaRow___"] a { display: flex; align-items: center; gap: 8px; padding: 6px 10px; color: inherit; text-decoration: none; font-size: 13px; }
+  [class*="areaRow___"] a:hover { background: rgba(0,0,0,.08); }
+  [class*="active___"] { background: #fff; font-weight: bold; }
+  body.dark-mode [class*="active___"] { background: #222; }
+  [class*="attention___"] [class*="linkName___"] { color: #c26b00; }
+  #menu { display: none; margin: 8px; min-height: 36px; }
+  #fly-out-panel { position: fixed; top: 52px; left: 0; width: 220px; z-index: 5; background: #ddd; box-shadow: 2px 2px 8px rgba(0,0,0,.4); }
+  body.dark-mode #fly-out-panel { background: #333; }
+  @media (max-width: 600px) { #sidebar { display: none; } #menu { display: block; } .layout { flex-direction: column; } }
 </style>
 </head>
 <body>
+<button id="menu" type="button">Menu (mobile)</button>
+<div class="layout">
+<div id="sidebarroot"></div>
 <div class="fake-torn">
   <h1>Fake Torn page</h1>
   <p>This page stands in for torn.com. The script below is the real one, but its API is fake:
   it answers from <code>test/fixtures/cityshops.json</code> and never contacts Torn.</p>
+</div>
 </div>
 <div class="dev" id="dev">
   <strong>Preview controls</strong> <span id="calls">0 fake API calls</span><br>
@@ -32,6 +51,9 @@
   <button id="errnet">Next reply: network error</button><br>
   <button id="buy10">Buy 10 Glue (fake log entry)</button>
   <button id="log16">Next log reply: access level too low (code 16)</button><br>
+  <button id="redraw">Redraw sidebar</button>
+  <button id="nosidebar">Remove sidebar</button>
+  <button id="otherrow">Other script adds a row</button><br>
   <button id="dark">Toggle dark mode</button>
   <button id="reset">Reset preview</button>
   <div class="log" id="log"></div>
