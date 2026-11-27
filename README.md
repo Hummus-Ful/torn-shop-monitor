@@ -18,7 +18,7 @@ anything in. See [PLAN.md](PLAN.md) for the full design.
 | 8. Purchase tracking | Built, tested; checked in the dev preview. Live check done: the log needs a **Full Access** key, and `from` filters by time |
 | 9. Mobile check, release 1.0 | Built, tested: PDA notifications off, catch-up when a page comes back, "Running in" status row, version 1.0.0, Greasy Fork header. Torn PDA (Android) check passed (all 11 steps, 2026-11-27, with v1.0.0-rc.2 from Greasy Fork), so `PDA_httpGet` sends the `Authorization` header. Released as v1.0.0 |
 | 1.1 Sidebar entry | Done: built, tested, checked in the dev preview. Live check passed (2026-11-28, v1.1.0-rc.2 from Greasy Fork) on desktop (Tampermonkey) and Torn PDA: row at the end of the Areas list, opens the panel, badge, dark mode, works next to TornTools and T.E.S. Released as v1.1.0 |
-| 1.2 Travel detection | Built, tested; checked in the dev preview. Status from `/v2/user/basic` before each check; not "Okay" pauses checking. Live check with a real key not done yet |
+| 1.2 Travel detection | Built, tested; checked in the dev preview. Status from `/v2/user/basic` before each check; not "Okay" pauses checking. Live check started 2026-11-28 (desktop, Tampermonkey, local build): status shows **Traveling** during a real flight (step 3); the rest of the travel check is still open |
 
 ## Install
 
