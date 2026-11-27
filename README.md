@@ -68,7 +68,7 @@ Releases are built on GitHub (repo `Hummus-Ful/torn-shop-monitor`): pushing a ta
 tests, builds the script and attaches `torn-shop-monitor.user.js` to a GitHub Release (tags with
 a `-`, like `v1.0.0-rc.1`, become pre-releases). Greasy Fork imports the script from the release
 URL, for example
-`https://github.com/Hummus-Ful/torn-shop-monitor/releases/download/v1.0.0-rc.1/torn-shop-monitor.user.js`.
+`https://github.com/Hummus-Ful/torn-shop-monitor/releases/download/v1.0.0-rc.2/torn-shop-monitor.user.js`.
 For a new version: raise `version` in `package.json`, commit, tag, push the tag, then on Greasy
 Fork use **Update** with the new release URL (or set up sync to
 `.../releases/latest/download/torn-shop-monitor.user.js`, which skips pre-releases).
