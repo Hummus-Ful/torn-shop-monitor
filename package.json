@@ -1,7 +1,9 @@
 {
   "name": "torn-shop-monitor",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
+  "license": "MIT",
+  "author": "Hummus-Ful",
   "description": "Userscript that watches Torn city shop stock and alerts when a watched item is back in stock.",
   "type": "module",
   "engines": {

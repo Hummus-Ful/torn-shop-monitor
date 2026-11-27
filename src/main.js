@@ -171,7 +171,7 @@ export function createApp(deps) {
     const alertIsNew = popup.rows.length > 0 && popup.id !== lastAlertId;
     if (popup.rows.length) lastAlertId = popup.id;
     const vm = {
-      status: buildStatus({ state: st, now, leader, travelling: isTravelling() }),
+      status: buildStatus({ state: st, now, leader, travelling: isTravelling(), platform: platform.kind }),
       today,
       options: { ...settings, canNotify: !!platform.notify },
       key: keyView(),
@@ -302,13 +302,24 @@ export function createApp(deps) {
     },
   });
 
+  let running = false;
+
   return {
     actions,
     refresh,
     lock,
     poller,
-    start: () => poller.start(),
-    stop: () => poller.stop(),
+    start: () => {
+      running = true;
+      return poller.start();
+    },
+    stop: () => {
+      running = false;
+      poller.stop();
+    },
+    // A page coming back from the background (phones pause it): one heartbeat now instead of
+    // up to 5 s later. Takes over a stale lock and checks if due; never checks early.
+    wake: () => (running ? poller.tick() : Promise.resolve(null)),
     openPanel: () => ui.openPanel(),
   };
 }
@@ -357,6 +368,10 @@ export function boot(win, gm, overrides = {}) {
   win.addEventListener('pagehide', () => app.stop());
   win.addEventListener('pageshow', (e) => {
     if (e.persisted) app.start();
+  });
+  // Phones pause background pages; when the page is visible again, catch up at once.
+  win.document.addEventListener('visibilitychange', () => {
+    if (!win.document.hidden) app.wake();
   });
   if (platform.registerMenu) platform.registerMenu('Open Shop Monitor', () => app.openPanel());
   app.start();

@@ -16,7 +16,7 @@ anything in. See [PLAN.md](PLAN.md) for the full design.
 | 6. Build script (one `.user.js`) | Done, tested; built file checked in a browser with fake GM functions |
 | 7. Desktop live check | Done: Chrome + Tampermonkey with a real key (key check, one leader across two tabs, handover, real alert, shop link, snooze and dismiss) |
 | 8. Purchase tracking | Built, tested; checked in the dev preview. Live check done: the log needs a **Full Access** key, and `from` filters by time |
-| 9. Mobile check, release 1.0 | Not started |
+| 9. Mobile check, release 1.0 | Built, tested: PDA notifications off, catch-up when a page comes back, "Running in" status row, version 1.0.0, Greasy Fork header. **Waiting for the Torn PDA (Android) check below** |
 
 ## Install
 
@@ -48,9 +48,51 @@ The desktop steps were confirmed on real Torn in milestone 7 (Chrome + Tampermon
 1. In Torn PDA, open Settings > Userscripts and add a new script.
 2. Paste the contents of `dist/torn-shop-monitor.user.js`. PDA fills in your PDA API key at run
    time; the script does not store it.
+3. Open any torn.com page in PDA. The panel's Status section says **Running in: Torn PDA**, and
+   the API key section shows the PDA key masked. Purchase counting needs PDA's key to be Full
+   Access; with a lower level the count is kept by hand.
+4. There is no system notification option in PDA (see Decisions); alerts show in the page with
+   the optional beep.
 
 To update, build again and replace the script's contents. Settings, the watch list and the key
-stay in the userscript manager's storage.
+stay in the userscript manager's storage (in Torn PDA: the WebView's `localStorage`).
+
+**Greasy Fork (public release)**
+
+The built file is ready for Greasy Fork as it is: readable code, `@license MIT`, `@author`, and
+one `@connect` (api.torn.com). To publish, sign in at greasyfork.org, choose **Post a script**
+and paste `dist/torn-shop-monitor.user.js`. Greasy Fork adds its own update URL, so the header has
+no `@downloadURL`/`@updateURL`. For a new version, raise `version` in `package.json`, build, and
+paste the new file under **Update**. Keep `@name` and `@namespace` unchanged: userscript managers
+identify a script by them, and changing either installs a second copy next to the old one.
+
+## Mobile check (milestone 9)
+
+On Torn PDA for Android, with the 1.0.0 build. Each step is a yes or no; note anything odd.
+
+1. Install as above. The Shop button appears on the right of a Torn page.
+2. Status shows **Running in: Torn PDA**; API key shows the PDA key masked, with no warning.
+3. Tick one item and wait 30 s. Status is **OK** and Last check updates. This proves Torn PDA
+   sends the `Authorization` header (`PDA_httpGet(url, headers)`). If instead it says **API key
+   rejected**, PDA ignored the header: stop here and report it (the key would otherwise have to go
+   in the URL, which the script avoids).
+4. Drag the Shop button; leave and reopen Torn; it stays where it was put.
+5. The panel opens full screen; text is readable and buttons are easy to tap.
+6. Watch an item that restocks often (or set Min stock low on one in stock and reload, with
+   "alert for items already in stock" on). The popup shows at the bottom: stock, price, can buy,
+   cost; **Go to <shop>** opens the right shop page.
+7. Tap **Test sound** once, then wait for an alert: the beep plays.
+8. **Snooze 10 min** and **Dismiss** close the row; dismissed items alert again only after selling
+   out and coming back.
+9. Switch to another app for a minute, then back to PDA. Last check updates within a few seconds
+   (the catch-up on return), not after a long wait.
+10. With a Full Access PDA key: buy one cheap item, then within 2 min Today shows it. With a lower
+    level: Today says in red that a Full Access key is needed, and alerts still work.
+11. Open a second PDA tab on Torn: only one tab checks (Status: "This tab checks" yes in one,
+    no in the other), and "API calls, last 60 s" stays at about 2-3.
+
+When every step passes, merge `feature/milestone-9`, tag `v1.0.0`, and upload to Greasy Fork if
+wanted.
 
 ## Development
 
@@ -191,6 +233,19 @@ joins them into one file and removes the `import`/`export` lines.
   leader reads the log within seconds anyway and the Today section shows the result, so the extra
   call was left out.
 - **No log reads while paused, idle or stopped**, the same as stock checks.
+- **No system notifications in Torn PDA.** PDA may load GMforPDA, whose `GM_notification` is a
+  blocking `confirm()` dialog, and whose `GM_registerMenuCommand` doesn't exist. On PDA the script
+  never uses either; the notification option is hidden. Storage and requests on PDA use
+  `localStorage` and `PDA_httpGet`, never GMforPDA's stand-ins (a test covers this).
+- **Catch-up when a page comes back.** Phones pause background pages, so the leader lock goes
+  stale and the next tick could be up to 5 s away. When a Torn page becomes visible, it runs one
+  heartbeat at once: it takes over a stale lock and checks if a check is due. It never checks
+  early, so the call rate is unchanged.
+- **"Running in" status row** names the platform (Torn PDA, userscript manager, or none), to make
+  mobile checks and bug reports easier.
+- **Release 1.0 known limits** (kept on purpose): travel detection is a stand-in that always says
+  "not travelling"; error codes 1, 8, 9, 10, 13, 16, 17 and 18 aren't checked against Torn's docs
+  page yet; there is no page-`fetch` fallback without a userscript manager.
 
 ## Gotchas
 
@@ -210,8 +265,11 @@ joins them into one file and removes the `import`/`export` lines.
 - **Torn PDA key placeholder.** PDA replaces the literal placeholder text everywhere in the script,
   so it must appear exactly once (in `src/platform.js`). A test counts it. Don't write it out in
   comments or other files under `src/`.
-- **`PDA_httpGet` with headers** is not confirmed yet. If PDA ignores the headers argument, the
-  key would have to go in the URL (`?key=`), which the plan avoids. Check during the mobile test.
+- **`PDA_httpGet` with headers.** Torn PDA's own `userscripts/TornPDA_API.js` defines
+  `PDA_httpGet(url, headers = {})` (headers optional "for backwards compatibility") and resolves to
+  `{ status, statusText, responseText, responseHeaders }`, which is what the script uses. No minimum
+  PDA version is given: on a very old PDA that ignores headers, Torn answers code 2 and the script
+  stops at once as "API key rejected" (no repeated calls). Step 3 of the mobile check confirms it.
 - **Two tabs at the exact same moment** can both write the leader lock; each reads back the lock
   and the last write wins, so at worst one extra call happens. The shared next-check time keeps
   this from repeating.

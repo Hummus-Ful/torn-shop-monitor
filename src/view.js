@@ -205,7 +205,14 @@ const STATUS_TEXT = {
   stopped: 'Stopped',
 };
 
-export function buildStatus({ state, now, leader, travelling }) {
+const PLATFORM_TEXT = {
+  pda: 'Torn PDA',
+  gm: 'Userscript manager (Tampermonkey or Violentmonkey)',
+  none: 'No userscript manager found: no requests are made',
+};
+
+// platform: 'pda' | 'gm' | 'none' (from the platform layer); no row when missing.
+export function buildStatus({ state, now, leader, travelling, platform }) {
   const st = state || {};
   const rows = [];
   const status = st.stopped ? 'Stopped: ' + st.stopped.reason : STATUS_TEXT[st.status] || st.status || 'Starting\u2026';
@@ -216,6 +223,7 @@ export function buildStatus({ state, now, leader, travelling }) {
   rows.push(['API calls, last 60 s', formatNumber(callsIn(st.calls, now))]);
   if (st.lastError) rows.push(['Last error', st.lastError.message + ' (' + formatAgo(now - st.lastError.at) + ')']);
   if (travelling) rows.push(['Travel', 'Flying or abroad: alerts wait until you are back']);
+  if (Object.prototype.hasOwnProperty.call(PLATFORM_TEXT, platform)) rows.push(['Running in', PLATFORM_TEXT[platform]]);
   return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem) };
 }
 

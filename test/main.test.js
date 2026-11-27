@@ -590,3 +590,45 @@ describe('purchase tracking', () => {
     assert.ok(w.logCalls[w.logCalls.length - 1].url.includes('from=' + Date.UTC(2026, 10, 28) / 1000));
   });
 });
+
+describe('waking up after the page was paused', () => {
+  test('a stale leader (killed by the phone) is taken over and the check runs at once', async () => {
+    const w = makeBrowser();
+    const b = openTab(w, 'B');
+    await b.app.start();
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(w.calls.length, 1);
+    assert.equal(JSON.parse(w.localStorage.getItem(LOCK_KEY)).tabId, 'B');
+
+    w.clock.t += 60000; // phone paused everything: no timers ran, B never released the lock
+    assert.equal(await a.app.wake(), 'checked');
+    assert.equal(w.calls.length, 2);
+    assert.equal(JSON.parse(w.localStorage.getItem(LOCK_KEY)).tabId, 'A');
+  });
+
+  test('waking right after a check adds no call', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(await a.app.wake(), 'waiting');
+    assert.equal(w.calls.length, 1);
+  });
+
+  test('waking a stopped page does nothing', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    await a.app.start();
+    a.app.stop();
+    w.clock.t += 60000;
+    assert.equal(await a.app.wake(), null);
+    assert.equal(w.calls.length, 1);
+  });
+});
+
+test('the Status section says where the script runs', async () => {
+  const w = makeBrowser();
+  const a = openTab(w, 'A');
+  await a.app.start();
+  assert.deepEqual(a.ui.last().status.rows.at(-1), ['Running in', 'Userscript manager (Tampermonkey or Violentmonkey)']);
+});

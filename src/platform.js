@@ -191,14 +191,15 @@ export function createPlatform(env) {
   }
 
   // ---- Notification and menu (desktop userscript managers only) ----------------
+  // Not on Torn PDA: GMforPDA's GM_notification stand-in is a blocking confirm() dialog.
   // notify({ title, text, onClick }) shows a system notification; null when not available.
   const notify =
-    typeof env.GM_notification === 'function'
+    kind !== 'pda' && typeof env.GM_notification === 'function'
       ? ({ title, text, onClick }) => {
           env.GM_notification({ title, text, timeout: 30000, onclick: onClick });
         }
       : null;
-  const registerMenu = typeof env.GM_registerMenuCommand === 'function' ? (name, fn) => env.GM_registerMenuCommand(name, fn) : null;
+  const registerMenu = kind !== 'pda' && typeof env.GM_registerMenuCommand === 'function' ? (name, fn) => env.GM_registerMenuCommand(name, fn) : null;
 
   return { kind, request, settings, key, notify, registerMenu };
 }
