@@ -1,0 +1,30 @@
+# On a version tag (v1.0.0, v1.0.0-rc.1, ...): run the tests, build the userscript and
+# attach it to a GitHub Release. Tags with a "-" (rc, beta) become pre-releases.
+# Greasy Fork imports the attached torn-shop-monitor.user.js.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: npm run build
+      - name: Create the release with the built script
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=""
+          case "$TAG" in *-*) flags="--prerelease" ;; esac
+          gh release create "$TAG" dist/torn-shop-monitor.user.js --title "$TAG" --generate-notes $flags

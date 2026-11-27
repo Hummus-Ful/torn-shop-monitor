@@ -60,10 +60,22 @@ stay in the userscript manager's storage (in Torn PDA: the WebView's `localStora
 **Greasy Fork (public release)**
 
 The built file is ready for Greasy Fork as it is: readable code, `@license MIT`, `@author`, and
-one `@connect` (api.torn.com). To publish, sign in at greasyfork.org, choose **Post a script**
-and paste `dist/torn-shop-monitor.user.js`. Greasy Fork adds its own update URL, so the header has
-no `@downloadURL`/`@updateURL`. For a new version, raise `version` in `package.json`, build, and
-paste the new file under **Update**. Keep `@name` and `@namespace` unchanged: userscript managers
+one `@connect` (api.torn.com). Greasy Fork adds its own update URL, so the header has no
+`@downloadURL`/`@updateURL`.
+
+Releases are built on GitHub (repo `Hummus-Ful/torn-shop-monitor`): pushing a tag such as
+`v1.0.1` runs [.github/workflows/release.yml](.github/workflows/release.yml), which runs the
+tests, builds the script and attaches `torn-shop-monitor.user.js` to a GitHub Release (tags with
+a `-`, like `v1.0.0-rc.1`, become pre-releases). Greasy Fork imports the script from the release
+URL, for example
+`https://github.com/Hummus-Ful/torn-shop-monitor/releases/download/v1.0.0-rc.1/torn-shop-monitor.user.js`.
+For a new version: raise `version` in `package.json`, commit, tag, push the tag, then on Greasy
+Fork use **Update** with the new release URL (or set up sync to
+`.../releases/latest/download/torn-shop-monitor.user.js`, which skips pre-releases).
+
+The repo went public with a fresh history (one commit for milestones 1-8, one for milestone 9),
+because the old history held the un-anonymised purchase log fixture. The old history is kept
+only in local branches `backup/private-main` and `backup/private-milestone-9`; never push them. Keep `@name` and `@namespace` unchanged: userscript managers
 identify a script by them, and changing either installs a second copy next to the old one.
 
 ## Mobile check (milestone 9)
