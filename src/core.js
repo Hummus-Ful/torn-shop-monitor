@@ -239,11 +239,6 @@ export function isStale(fetchedAt, now) {
   return !isNum(fetchedAt) || now - fetchedAt > STALE_MS;
 }
 
-// Stand-in until travel detection is confirmed (PLAN.md open items).
-export function isTravelling() {
-  return false;
-}
-
 export function hasActiveWatch(watchList) {
   return Array.isArray(watchList) && watchList.some((e) => e && e.enabled !== false);
 }

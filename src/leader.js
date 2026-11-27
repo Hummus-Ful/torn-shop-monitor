@@ -112,12 +112,18 @@ export function snapshotItems(parsed) {
 //   onStatus(status),                  // every tick, every tab
 //   purchases,                         // optional createPurchaseTracker: the leader reads the
 //                                      // purchase log when it is due, while checking is active
+//   travel,                            // optional createTravelTracker: before each shop check the
+//                                      // leader reads the user's status; when it isn't "Okay",
+//                                      // no shop checks or log reads until the pause ends
+//   onAway(away),                      // leader only, when a status read starts a pause
 // }
 export function createPoller(opts) {
   const { lock, shared, api, clock, getSettings, hasKey } = opts;
   const onResult = opts.onResult || (() => {});
   const onStatus = opts.onStatus || (() => {});
+  const onAway = opts.onAway || (() => {});
   const purchases = opts.purchases || null;
+  const travel = opts.travel || null;
   let inFlight = false;
   let logInFlight = false;
   let timer = null;
@@ -152,7 +158,8 @@ export function createPoller(opts) {
         did = await check(settings);
         st = shared.get();
       }
-      if (purchases && !idle && !st.stopped && !logInFlight && purchases.isDue(clock.now())) {
+      const away = travel && travel.away();
+      if (purchases && !idle && !st.stopped && !away && !logInFlight && purchases.isDue(clock.now())) {
         await readLog();
         st = shared.get();
       }
@@ -173,6 +180,17 @@ export function createPoller(opts) {
   async function check(settings) {
     inFlight = true;
     try {
+      if (travel && travel.canRead()) {
+        shared.update({ calls: recordCall(shared.get().calls, clock.now()) });
+        const r = await travel.read();
+        const away = travel.away();
+        if (r === 'away' && away) {
+          // Not "Okay": no shop check now; the next one waits for the end of the pause.
+          shared.update({ status: 'away', nextCheckAt: away.resumeAt });
+          await onAway(away);
+          return 'away';
+        }
+      }
       const start = clock.now();
       shared.update({ calls: recordCall(shared.get().calls, start), status: 'checking' });
       let result;

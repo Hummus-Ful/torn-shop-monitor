@@ -183,7 +183,39 @@ describe('panel sections', () => {
     assert.equal(stopped.keyProblem, true);
     assert.ok(!renderStatus(stopped).includes('resume'), 'key problems need a new key, not Resume');
     assert.ok(renderStatus(buildStatus({ state: { stopped: { reason: 'Key owner is inactive', keyProblem: false } }, now: T0 })).includes('data-action="resume"'));
-    assert.ok(buildStatus({ state: {}, now: T0, travelling: true }).rows.some((r) => r[0] === 'Travel'));
+  });
+  test('status while away: Torn\'s description, when it ends, an "I\'m back" button', () => {
+    const away = { state: 'Traveling', description: 'Traveling to Mexico', until: T0 + 23 * 60000, resumeAt: T0 + 23 * 60000 };
+    const s = buildStatus({ state: { status: 'away', nextCheckAt: away.resumeAt }, now: T0, leader: true, travel: { away } });
+    assert.equal(s.rows[0][1], 'Not checking: Traveling to Mexico (shops need status Okay)');
+    assert.equal(s.rows.find((r) => r[0] === 'Next check')[1], 'in 23 min');
+    assert.deepEqual(s.rows.find((r) => r[0] === 'Your status'), ['Your status', 'Traveling, ends in 23 min']);
+    assert.equal(s.away, true);
+    assert.ok(renderStatus(s).includes('data-action="resume"'));
+    const abroad = buildStatus({ state: { status: 'away' }, now: T0, travel: { away: { state: 'Abroad', description: 'In Mexico', until: null, resumeAt: T0 + 300000 } } });
+    assert.deepEqual(abroad.rows.find((r) => r[0] === 'Your status'), ['Your status', 'Abroad']);
+    // a stop wins over the pause
+    const stopped = buildStatus({ state: { status: 'stopped', stopped: { reason: 'API key rejected', keyProblem: true } }, now: T0, travel: { away } });
+    assert.equal(stopped.away, false);
+    assert.ok(!stopped.rows.some((r) => r[0] === 'Your status'));
+    assert.ok(!renderStatus(stopped).includes('resume'));
+    // Okay: no extra rows, no button
+    const okay = buildStatus({ state: { status: 'ok' }, now: T0, travel: { away: null } });
+    assert.ok(!okay.rows.some((r) => r[0] === 'Your status' || r[0] === 'Travel check'));
+    assert.ok(!renderStatus(okay).includes('resume'));
+  });
+  test('status: travel check off when the key cannot read the status', () => {
+    const reason = 'your key’s access level is too low to read your status';
+    const s = buildStatus({ state: { status: 'ok' }, now: T0, travel: { mode: 'unavailable', reason } });
+    assert.deepEqual(s.rows.find((r) => r[0] === 'Travel check'), ['Travel check', 'Off: ' + reason + '. Alerts also show while flying or abroad.']);
+  });
+  test('status: failing status reads are shown, never silent', () => {
+    const travel = { failCount: 3, lastError: { at: T0, message: 'Response has no profile status' } };
+    const s = buildStatus({ state: { status: 'ok' }, now: T0, travel });
+    assert.deepEqual(s.rows.find((r) => r[0] === 'Travel check'), [
+      'Travel check', 'Failing (3 in a row): Response has no profile status. Checking carries on as if your status were Okay.',
+    ]);
+    assert.ok(!buildStatus({ state: { status: 'ok' }, now: T0, travel: { failCount: 0, lastError: null } }).rows.some((r) => r[0] === 'Travel check'));
   });
   test('status: where the script runs', () => {
     const last = (platform) => buildStatus({ state: {}, now: T0, platform }).rows.at(-1);

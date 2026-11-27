@@ -203,6 +203,7 @@ const STATUS_TEXT = {
   idle: 'Not checking: watch list is empty or all items are off',
   noKey: 'Not checking: no API key',
   stopped: 'Stopped',
+  away: 'Not checking: you can\u2019t buy from shops right now',
 };
 
 const PLATFORM_TEXT = {
@@ -212,19 +213,27 @@ const PLATFORM_TEXT = {
 };
 
 // platform: 'pda' | 'gm' | 'none' (from the platform layer); no row when missing.
-export function buildStatus({ state, now, leader, travelling, platform }) {
+// travel: the travel tracker's stored state (or null when there is none).
+export function buildStatus({ state, now, leader, travel, platform }) {
   const st = state || {};
+  const tr = travel || {};
+  const away = !st.stopped && tr.away && typeof tr.away === 'object' ? tr.away : null;
   const rows = [];
-  const status = st.stopped ? 'Stopped: ' + st.stopped.reason : STATUS_TEXT[st.status] || st.status || 'Starting\u2026';
+  let status = st.stopped ? 'Stopped: ' + st.stopped.reason : STATUS_TEXT[st.status] || st.status || 'Starting\u2026';
+  if (away && st.status === 'away') status = 'Not checking: ' + away.description + ' (shops need status Okay)';
   rows.push(['Status', status]);
   rows.push(['Last check', st.lastCheckAt ? formatAgo(now - st.lastCheckAt) : 'never']);
   rows.push(['Next check', st.stopped || !st.nextCheckAt ? '\u2014' : formatIn(st.nextCheckAt - now)]);
   rows.push(['This tab checks', leader ? 'yes' : 'no (another Torn tab does)']);
   rows.push(['API calls, last 60 s', formatNumber(callsIn(st.calls, now))]);
   if (st.lastError) rows.push(['Last error', st.lastError.message + ' (' + formatAgo(now - st.lastError.at) + ')']);
-  if (travelling) rows.push(['Travel', 'Flying or abroad: alerts wait until you are back']);
+  if (away) rows.push(['Your status', away.state + (away.until && away.until > now ? ', ends ' + formatIn(away.until - now) : '')]);
+  if (tr.mode === 'unavailable') rows.push(['Travel check', 'Off: ' + tr.reason + '. Alerts also show while flying or abroad.']);
+  else if (tr.failCount > 0 && tr.lastError) {
+    rows.push(['Travel check', 'Failing (' + tr.failCount + ' in a row): ' + tr.lastError.message + '. Checking carries on as if your status were Okay.']);
+  }
   if (Object.prototype.hasOwnProperty.call(PLATFORM_TEXT, platform)) rows.push(['Running in', PLATFORM_TEXT[platform]]);
-  return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem) };
+  return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem), away: !!away };
 }
 
 function callsIn(calls, now) {
@@ -281,6 +290,7 @@ export function renderStatus(status) {
   for (const [k, v] of status.rows) html += '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>';
   html += '</dl>';
   if (status.stopped && !status.keyProblem) html += btn('resume', 'Resume checking');
+  else if (status.away) html += btn('resume', 'I\u2019m back: check now');
   return html;
 }
 

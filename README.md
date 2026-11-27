@@ -18,6 +18,7 @@ anything in. See [PLAN.md](PLAN.md) for the full design.
 | 8. Purchase tracking | Built, tested; checked in the dev preview. Live check done: the log needs a **Full Access** key, and `from` filters by time |
 | 9. Mobile check, release 1.0 | Built, tested: PDA notifications off, catch-up when a page comes back, "Running in" status row, version 1.0.0, Greasy Fork header. Torn PDA (Android) check passed (all 11 steps, 2026-11-27, with v1.0.0-rc.2 from Greasy Fork), so `PDA_httpGet` sends the `Authorization` header. Released as v1.0.0 |
 | 1.1 Sidebar entry | Done: built, tested, checked in the dev preview. Live check passed (2026-11-28, v1.1.0-rc.2 from Greasy Fork) on desktop (Tampermonkey) and Torn PDA: row at the end of the Areas list, opens the panel, badge, dark mode, works next to TornTools and T.E.S. Released as v1.1.0 |
+| 1.2 Travel detection | Built, tested; checked in the dev preview. Status from `/v2/user/basic` before each check; not "Okay" pauses checking. Live check started 2026-11-28 (desktop, Tampermonkey, local build): status shows **Traveling** during a real flight (step 3); the rest of the travel check is still open |
 
 ## Install
 
@@ -104,11 +105,33 @@ On Torn PDA for Android, with the 1.0.0 build. Each step is a yes or no; note an
 10. With a Full Access PDA key: buy one cheap item, then within 2 min Today shows it. With a lower
     level: Today says in red that a Full Access key is needed, and alerts still work.
 11. Open a second PDA tab on Torn: only one tab checks (Status: "This tab checks" yes in one,
-    no in the other), and "API calls, last 60 s" stays at about 2-3.
+    no in the other), and "API calls, last 60 s" stays at about 2-3 (4-5 since 1.2).
 
 All 11 steps passed on 2026-11-27 (v1.0.0-rc.2, installed from Greasy Fork as an unlisted script).
 For a new release: merge, tag `vX.Y.Z`, and update Greasy Fork if
 wanted.
+
+## Travel check (1.2)
+
+With the 1.2.0 build and a real key (Public is enough), on desktop or Torn PDA. Keep the panel
+open on the Status section. A trip to Mexico is the shortest. Each step is a yes or no.
+
+1. In Torn (status Okay): Status is **OK**, there is no "Your status" or "Travel check" row, and
+   "API calls, last 60 s" is about 4 (status + stock every 30 s, plus the log every 2 min).
+2. Optional: have an alert open (an item in stock), then take off. The popup closes.
+3. Take off. Within 30 s Status says **Not checking: Traveling to Mexico (shops need status
+   Okay)**, "Your status" says **Traveling, ends in N min**, and **Next check** matches Torn's own
+   landing time. This confirms `status.until` is the landing time in Unix seconds.
+4. A minute later, "API calls, last 60 s" is **0**: no calls during the flight.
+5. After landing abroad (within a few seconds of the landing time): Status shows Torn's
+   description (for example **In Mexico**), "Your status" says **Abroad**, and Next check is at
+   most 5 min away. About one call every 5 minutes.
+6. Press **I'm back: check now** while abroad: one status call, and the pause carries on.
+7. With a second Torn tab open: both show the same pause; only one says "This tab checks: yes".
+8. Fly back. "Your status" says **Traveling** with the return time; no calls during the flight.
+9. Back in Torn: within about 30 s of landing, Status is **OK**, stock checks run again, and an
+   item that is in stock (and wasn't dismissed) alerts.
+10. Optional: in hospital or jail, the same pause shows with Torn's description and release time.
 
 ## Development
 
@@ -146,7 +169,8 @@ node scripts/serve.mjs
 Then open http://127.0.0.1:5178/dev/preview.html. The page runs the real script on a fake Torn
 page with a fake API that answers from the fixture. Buttons on the page restock or sell out
 Glue, simulate errors (key rejected, rate limit, network), add fake shop buys to a fake activity
-log, make the next log reply "access level too low" (code 16) and switch dark mode. A fake Torn
+log, make the next log reply "access level too low" (code 16), set the fake status (Okay, flying,
+abroad, hospital) and switch dark mode. A fake Torn
 sidebar (same class-name patterns as torn.com, made-up hashes) shows the **Shop Monitor** row;
 **Redraw sidebar** replaces it like a React re-render, **Remove sidebar** shows the fallback
 button, and under 600 px a **Menu (mobile)** button opens the fake mobile menu. The server only
@@ -170,8 +194,9 @@ src/header.js       userscript header (@match, @grant, @connect)
 src/catalog.js      hardcoded shops and items (generated block + hand-written parts)
 src/core.js         pure logic: parsing, catalog merge, alert decisions, amounts, Torn day, errors
 src/platform.js     Torn PDA vs Tampermonkey: requests, storage, key
-src/api.js          cityshops and purchase log client, key test
+src/api.js          cityshops, purchase log and status client, key test
 src/purchases.js    purchase log: URL, parsing, today's count, the 2-minute tracker
+src/travel.js       status (/v2/user/basic): parsing, pause planning, the shared tracker
 src/leader.js       leader-tab lock, shared state, polling loop
 src/view.js         pure view logic: panel/popup data, HTML strings, styles (tested in Node)
 src/sidebar.js      "Shop Monitor" row in Torn's sidebar menu (desktop and mobile), badge, watcher
@@ -206,6 +231,27 @@ joins them into one file and removes the `import`/`export` lines.
   alerts once, at 60.
 - **Held alerts:** when an alert can't be shown (snoozed, travelling, 100 of 100 bought), the item
   stays "not yet alerted" and alerts on the first check after the hold ends, if still in stock.
+- **Travel and status pause (1.2).** Shops can only be used in status `Okay`. Before each stock
+  check the leader reads `profile.status` from `/v2/user/basic` (one more call per check, about
+  4-5 calls a minute in total). Any other state (Traveling, Abroad, Hospital, Jail, Federal, ...)
+  pauses stock checks and log reads until `status.until`, and for at least 5 minutes; then the
+  status is read again. No calls at all happen during the pause. The pause lives in shared
+  `localStorage` (`tssm.travel`, only state, description and until; never the name), so every
+  tab shows it and a tab that takes over keeps it. The panel shows Torn's own description
+  ("Traveling to Mexico") and an **I'm back: check now** button (the same as Resume).
+- **An open alert closes on take-off.** Its items go back to "not yet alerted", so they alert
+  again after the trip if still in stock. Dismissed items stay dismissed. An item that sold out
+  and came back during the trip alerts once, if it is in stock when you're back.
+- **A failed status read never holds checking back**: the stock check runs as if you were Okay.
+  Key errors still stop checking through the stock call right after it. **Code 16** on the
+  status (not expected: a Public key can read it)
+  turns the travel check off (status row "Travel check: Off") until a new key is saved or
+  Resume is pressed; alerts then also show while away, as before 1.2.
+- **Failed status reads are shown.** Every failed read in a row is counted, and the status panel
+  shows "Travel check: Failing (N in a row): <error>" until a read works again. Without it, a
+  broken status check would look exactly like "you are Okay".
+- **No cap on long pauses.** A revive, jail bust or early return isn't seen until `until` (or 5
+  min) is reached; **I'm back: check now** asks at once.
 - **Snooze** silences an item for 10 minutes, then alerts again if it is still in stock.
   **Dismiss** waits for the next sold-out-and-back cycle and cancels any snooze.
 - **Shared schedule.** The next check time, backoff count and stop reason live in shared
@@ -263,8 +309,8 @@ joins them into one file and removes the `import`/`export` lines.
   early, so the call rate is unchanged.
 - **"Running in" status row** names the platform (Torn PDA, userscript manager, or none), to make
   mobile checks and bug reports easier.
-- **Release 1.0 known limits** (kept on purpose): travel detection is a stand-in that always says
-  "not travelling"; error codes 1, 8, 9, 10, 13, 16, 17 and 18 aren't checked against Torn's docs
+- **Release 1.0 known limits** (kept on purpose): travel detection was a stand-in that always said
+  "not travelling" (fixed in 1.2); error codes 1, 8, 9, 10, 13, 16, 17 and 18 aren't checked against Torn's docs
   page yet; there is no page-`fetch` fallback without a userscript manager.
 - **Sidebar row instead of the floating button (1.1).** `src/sidebar.js` adds a **Shop Monitor**
   row to Torn's "Areas" menu (`[class*="areas___"]`) and to the mobile menu
@@ -327,4 +373,15 @@ joins them into one file and removes the `import`/`export` lines.
 - **Line endings:** git on Windows converts LF to CRLF on checkout. Tests that compare generated
   text normalise line endings first.
 - **Error codes** 1, 8, 9, 10, 13, 16, 17 and 18 still need checking against Torn's API docs page.
-- **Travel detection** is a stand-in (`isTravelling()` returns `false`) until a method is confirmed.
+- **`status.until` is a Unix time in seconds, not a duration** (landing time, hospital or jail
+  release). `0` or `null` (as when abroad) means "no end time": ask again in 5 minutes. A small
+  positive value (before 2001) is read as seconds from now, in case Torn ever sends a duration.
+- **A Public key can read `/v2/user/basic`** (Torn's OpenAPI spec: "Requires public access
+  key"), so travel detection works with every key level. The code 16 handling stays as a safety
+  net only.
+- **The status is in `/v2/user/basic`, not `/v2/user/travel`.** `/v2/user/travel` returns only
+  `{ travel: { destination, method, departed_at, arrival_at, time_left } }` (Minimal key), with no
+  `profile.status`. The first 1.2 build called it; every read failed, checking carried on, and
+  the status stayed OK during a real flight. Fixed by switching to `/v2/user/basic` and showing
+  failed reads in the panel. Lesson: check a response shape against Torn's spec
+  (https://www.torn.com/swagger/openapi.json) before building on it.

@@ -23,10 +23,18 @@ function makeBrowser() {
     logCalls: [], // purchase log calls are kept apart from stock checks
     buys: [], // fake activity log entries, newest first
     logReply: null, // set to override the next log responses
+    statusCalls: [], // status (travel) calls are kept apart too
+    status: { description: 'Okay', details: null, state: 'Okay', color: 'green', until: null },
+    statusReply: null, // set to override the next status responses
   };
   world.gm.set('apiKey', FAKE_KEY);
   world.gm.set('watchList', [{ itemId: 1318, shopId: 113, enabled: true, minStock: 1 }]);
   world.request = async (url, headers) => {
+    if (url.includes('/v2/user/basic')) {
+      world.statusCalls.push({ at: world.clock.now(), url, headers });
+      if (world.statusReply) return world.statusReply();
+      return { status: 200, text: JSON.stringify({ profile: { id: 1, name: 'Tester', level: 1, gender: 'Enby', status: world.status } }) };
+    }
     if (url.includes('/v2/user/log')) {
       world.logCalls.push({ at: world.clock.now(), url, headers });
       if (world.logReply) return world.logReply();
@@ -207,25 +215,178 @@ describe('alert flow across tabs', () => {
     assert.equal(a.ui.last().popup.rows[0].canBuy, 1);
   });
 
-  test('travelling holds alerts', async () => {
+});
+
+describe('travel and status', () => {
+  const MIN = 60000;
+  const flying = (w, minutes) => ({
+    description: 'Traveling to Mexico', details: null, state: 'Traveling', color: 'blue',
+    until: Math.floor((w.clock.now() + minutes * MIN) / 1000), plane_image_type: 'airliner',
+  });
+  const OKAY = { description: 'Okay', details: null, state: 'Okay', color: 'green', until: null };
+  const ABROAD = { description: 'In Mexico', details: null, state: 'Abroad', color: 'blue', until: 0 };
+
+  test('the status is read before each check, with the key in the header only', async () => {
     const w = makeBrowser();
-    let travelling = true;
-    const platform = createPlatform({
-      window: {}, localStorage: w.localStorage, sessionStorage: new FakeStorage(),
-      GM_getValue: (k, d) => (w.gm.has(k) ? w.gm.get(k) : d), GM_setValue: (k, v) => w.gm.set(k, v), GM_xmlhttpRequest() {},
-    });
-    const ui = { sounds: 0, render() {}, playSound() { this.sounds++; }, openPanel() {}, openUrl() {} };
-    const app = createApp({
-      platform, api: createApiClient({ request: w.request, getKey: () => FAKE_KEY, log: quietLog }),
-      storage: w.localStorage, clock: w.clock, tabId: 'A', createUi: () => ui, isTravelling: () => travelling,
-    });
-    w.glue = 640;
-    await app.start();
+    const a = openTab(w, 'A');
+    await a.app.start();
     await w.clock.advance(60000);
-    assert.equal(ui.sounds, 0);
-    travelling = false;
+    assert.equal(w.statusCalls.length, 3);
+    assert.equal(w.calls.length, 3);
+    for (const c of w.statusCalls) {
+      assert.equal(c.url, 'https://api.torn.com/v2/user/basic');
+      assert.deepEqual(c.headers, { Authorization: 'ApiKey ' + FAKE_KEY });
+    }
+    assert.ok(!w.localStorage.dump().includes('Tester'), 'only the status is stored, not the name');
+    assert.equal(a.ui.last().status.away, false);
+  });
+
+  test('flying: no shop checks or log reads until landing, then the held alert fires', async () => {
+    const w = makeBrowser();
+    w.status = flying(w, 20);
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(w.statusCalls.length, 1);
+    assert.equal(w.calls.length, 0, 'no stock check while flying');
+    assert.equal(w.logCalls.length, 0, 'no log read while flying');
+    assert.equal(a.ui.last().status.rows[0][1], 'Not checking: Traveling to Mexico (shops need status Okay)');
+    assert.equal(a.ui.last().status.away, true);
+    await w.clock.advance(20 * MIN - 1000);
+    assert.equal(w.statusCalls.length, 1, 'no calls at all during the flight');
+    assert.equal(w.calls.length, 0);
+    assert.equal(a.ui.sounds, 0);
+    w.status = OKAY; // landed back in Torn
+    await w.clock.advance(5000);
+    assert.equal(w.statusCalls.length, 2);
+    assert.equal(w.calls.length, 1);
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(a.ui.last().status.away, false);
+  });
+
+  test('abroad (until 0): asks again every 5 minutes', async () => {
+    const w = makeBrowser();
+    w.status = ABROAD;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    await w.clock.advance(5 * MIN - 1000);
+    assert.equal(w.statusCalls.length, 1);
+    await w.clock.advance(5000);
+    assert.equal(w.statusCalls.length, 2);
+    await w.clock.advance(5 * MIN);
+    assert.equal(w.statusCalls.length, 3);
+    assert.equal(w.calls.length, 0);
+  });
+
+  test('a short until still pauses for at least 5 minutes; hospital and jail pause too', async () => {
+    for (const state of ['Hospital', 'Jail', 'Federal']) {
+      const w = makeBrowser();
+      w.status = { description: 'In ' + state, details: null, state, color: 'red', until: Math.floor((w.clock.now() + MIN) / 1000) };
+      const a = openTab(w, 'A');
+      await a.app.start();
+      w.status = OKAY;
+      await w.clock.advance(5 * MIN - 1000);
+      assert.equal(w.calls.length, 0, state);
+      await w.clock.advance(5000);
+      assert.equal(w.calls.length, 1, state);
+    }
+  });
+
+  test('taking off closes the open alert; it comes back after landing if still in stock', async () => {
+    const w = makeBrowser();
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(a.ui.last().popup.rows.length, 1);
+    w.status = flying(w, 10);
     await w.clock.advance(30000);
-    assert.equal(ui.sounds, 1);
+    assert.equal(a.ui.last().popup.rows.length, 0, 'popup closed while flying');
+    assert.equal(w.localStorage.getItem(ALERT_KEY), null);
+    w.status = OKAY;
+    await w.clock.advance(10 * MIN);
+    assert.equal(a.ui.sounds, 2);
+    assert.equal(a.ui.last().popup.rows.length, 1);
+  });
+
+  test('a dismissed item stays dismissed after the trip', async () => {
+    const w = makeBrowser();
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    a.app.actions.dismiss(GLUE);
+    w.status = flying(w, 10);
+    await w.clock.advance(30000);
+    w.status = OKAY;
+    await w.clock.advance(10 * MIN);
+    assert.equal(a.ui.sounds, 1);
+  });
+
+  test('the pause holds in every tab, also when another tab takes over', async () => {
+    const w = makeBrowser();
+    w.status = flying(w, 20);
+    const a = openTab(w, 'A');
+    const b = openTab(w, 'B');
+    await a.app.start();
+    await b.app.start();
+    a.app.stop(); // the leader closes: B takes over at its next tick
+    await w.clock.advance(10 * MIN);
+    assert.equal(w.statusCalls.length, 1);
+    assert.equal(w.calls.length, 0);
+    assert.equal(b.ui.last().status.away, true);
+    assert.equal(b.ui.last().status.rows.find((r) => r[0] === 'This tab checks')[1], 'yes');
+  });
+
+  test('"I\'m back: check now" (Resume) asks again at once', async () => {
+    const w = makeBrowser();
+    w.status = flying(w, 60);
+    const a = openTab(w, 'A');
+    await a.app.start();
+    w.status = OKAY;
+    a.app.actions.resume();
+    assert.equal(a.ui.last().status.away, false);
+    await w.clock.advance(5000);
+    assert.equal(w.statusCalls.length, 2);
+    assert.equal(w.calls.length, 1);
+  });
+
+  test('a failed status read never holds checking back', async () => {
+    const w = makeBrowser();
+    w.statusReply = () => {
+      throw new Error('offline');
+    };
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(w.statusCalls.length, 1);
+    assert.equal(w.calls.length, 1);
+    assert.equal(a.ui.sounds, 1);
+    // Unexpected shape: what /v2/user/travel returns (the 1.2 first build called it by mistake).
+    w.statusReply = () => ({ status: 200, text: JSON.stringify({ travel: { destination: 'Mexico', method: 'standard', departed_at: 1, arrival_at: 2, time_left: 900 } }) });
+    await w.clock.advance(30000);
+    assert.equal(w.statusCalls.length, 2);
+    assert.equal(w.calls.length, 2);
+    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'Travel check')[1],
+      'Failing (2 in a row): Response has no profile status. Checking carries on as if your status were Okay.');
+    w.statusReply = null;
+    await w.clock.advance(30000);
+    assert.ok(!a.ui.last().status.rows.some((r) => r[0] === 'Travel check'), 'gone after a good read');
+  });
+
+  test('code 16 on the status: travel check off, stock checks go on, Resume tries again', async () => {
+    const w = makeBrowser();
+    w.statusReply = () => ({ status: 200, text: JSON.stringify({ error: { code: 16, error: 'Access level of this key is not high enough' } }) });
+    const a = openTab(w, 'A');
+    await a.app.start();
+    await w.clock.advance(10 * MIN);
+    assert.equal(w.statusCalls.length, 1, 'no more status calls');
+    assert.equal(w.calls.length, 21);
+    assert.match(a.ui.last().status.rows.find((r) => r[0] === 'Travel check')[1], /^Off: your key.s access level is too low/);
+    w.statusReply = null;
+    a.app.actions.resume();
+    await w.clock.advance(30000);
+    assert.equal(w.statusCalls.length, 2);
+    assert.ok(!a.ui.last().status.rows.some((r) => r[0] === 'Travel check'));
   });
 });
 
@@ -461,7 +622,7 @@ describe('purchase tracking', () => {
       { shopName: 'Pharmacy', itemName: 'Empty Blood Bag', quantity: 40 },
       { shopName: 'Print Store', itemName: 'Glue', quantity: 20 },
     ]);
-    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1], '2', 'log calls are counted');
+    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1], '3', 'status, stock and log calls are counted');
 
     await w.clock.advance(119000);
     assert.equal(w.logCalls.length, 1);
