@@ -274,12 +274,12 @@ describe('floating button position', () => {
 });
 
 describe('styles', () => {
-  test('every rule is scoped under #tssm-root', () => {
+  test('every rule is scoped under #tssm-root, or under our own sidebar row (.tssm-nav)', () => {
     const selectors = [...STYLES.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((s) => !s.startsWith('@media'));
     assert.ok(selectors.length > 20);
     for (const group of selectors) {
       for (const sel of group.split(',').map((s) => s.trim())) {
-        assert.match(sel, /^(body\.dark-mode )?#tssm-root\b/, sel);
+        assert.match(sel, /^((body\.dark-mode )?#tssm-root\b|\.tssm-nav )/, sel);
       }
     }
   });

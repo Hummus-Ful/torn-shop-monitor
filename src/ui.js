@@ -1,10 +1,12 @@
-// DOM layer: floating button, panel, alert popup, sound, title flash.
+// DOM layer: sidebar row, floating button (fallback), panel, alert popup, sound, title flash.
 // It only puts HTML from src/view.js on the page and forwards user actions to the app.
-// It never clicks, fills in or reads anything on Torn's own page.
+// On Torn's page it only adds its own row to the sidebar menu (src/sidebar.js); it never
+// clicks, fills in or reads anything else there.
 import {
   STYLES, renderStatus, renderWatchList, renderToday, renderOptions, renderKey, renderPopup,
   buildWatchGroups, clampPosition,
 } from './view.js';
+import { createSidebarEntry, badgeFor } from './sidebar.js';
 
 const SHELL =
   '<button type="button" class="tssm-fab" aria-label="Shop Monitor" title="Shop Monitor (drag to move)">Shop</button>' +
@@ -66,6 +68,7 @@ export function createUi({ document: doc, window: win, actions }) {
     lastVm = vm;
     const html = renderPopup(vm.popup);
     fab.classList.toggle('tssm-has-alert', !!html);
+    sidebar.setBadge(badgeFor(vm));
     setPart('popup', popup, html, false);
     popup.hidden = !html;
     if (vm.alertIsNew && doc.hidden) startFlash();
@@ -76,12 +79,19 @@ export function createUi({ document: doc, window: win, actions }) {
   function openPanel() {
     panel.hidden = false;
     root.classList.add('tssm-panel-open');
+    sidebar.setExpanded(true);
     renderPanel(true);
   }
 
   function closePanel() {
     panel.hidden = true;
     root.classList.remove('tssm-panel-open');
+    sidebar.setExpanded(false);
+  }
+
+  function togglePanel() {
+    if (panel.hidden) openPanel();
+    else closePanel();
   }
 
   // ---- Title flash --------------------------------------------------------------
@@ -208,6 +218,13 @@ export function createUi({ document: doc, window: win, actions }) {
     Promise.resolve(actions.saveKey(value)).then(() => renderPanel(true));
   }
 
+  // ---- Sidebar row: opens the panel. The floating button is only the fallback ------------
+  // for pages where no sidebar row can be reached (src/sidebar.js decides).
+  const sidebar = createSidebarEntry({ document: doc, window: win, onClick: togglePanel, onChange: updateFab });
+  function updateFab() {
+    fab.hidden = !sidebar.needsFab();
+  }
+
   // ---- Floating button: click opens the panel, drag moves it -------------------------
   // userPos is where the user put the button; pos is that position kept on screen.
   // A page can report a 0 x 0 window while it is still loading or hidden: then the
@@ -262,10 +279,11 @@ export function createUi({ document: doc, window: win, actions }) {
       suppressClick = false;
       return;
     }
-    if (panel.hidden) openPanel();
-    else closePanel();
+    togglePanel();
   });
   win.addEventListener('resize', place);
+  sidebar.start();
+  updateFab();
 
   return { render, playSound, openPanel, closePanel, openUrl, root };
 }

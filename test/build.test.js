@@ -23,7 +23,7 @@ describe('built userscript', () => {
   });
 
   test('contains every source module in dependency order', () => {
-    assert.deepEqual(built.modules, ['core', 'catalog', 'platform', 'purchases', 'api', 'leader', 'view', 'ui', 'main']);
+    assert.deepEqual(built.modules, ['core', 'catalog', 'platform', 'purchases', 'api', 'leader', 'view', 'sidebar', 'ui', 'main']);
   });
 
   test('is ASCII-only, has no import/export left, and ends by booting', () => {

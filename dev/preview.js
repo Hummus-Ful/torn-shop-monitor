@@ -71,6 +71,36 @@ const platform = createPlatform({
 });
 const api = createApiClient({ request: fakeRequest, getKey: () => platform.key.get() });
 
+// ---- Fake Torn sidebar ----------------------------------------------------------------------
+// Same structure and class-name patterns as torn.com's sidebar (from a saved page), with made-up
+// hash suffixes and no real content: desktop "Areas" list and the mobile fly-out menu.
+// "Redraw" replaces it like a React re-render, so the script has to put its row back.
+const AREAS = [['home', 'Home'], ['items', 'Items'], ['city', 'City'], ['crimes', 'Crimes'], ['gym', 'Gym'], ['newspaper', 'Newspaper']];
+const ICON = (g) => '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="url(#' + g + ')"><rect x="2" y="2" width="12" height="12" rx="2"/></svg>';
+function fakeRows(kind) {
+  const g = kind === 'desktop' ? 'sidebar_svg_gradient_regular_desktop' : 'sidebar_svg_gradient_regular_mobile';
+  return AREAS.map(([id, name]) =>
+    '<div class="area-' + kind + '___pv1Aa notList___pv2Bb' + (id === 'home' ? ' active___pv3Cc' : '') + (id === 'gym' ? ' attention___pv4Dd' : '') + '" id="nav-' + id + '">' +
+    '<div class="areaRow___pv5Ee"><a href="#' + id + '" class="link___pv6Ff ' + kind + 'Link___pv7Gg">' +
+    '<span class="svgIconWrap___pv8Hh"><span class="defaultIcon___pv9Ii">' + ICON(g) + '</span></span>' +
+    '<span class="linkName___pv0Jj">' + name + '</span></a></div></div>').join('');
+}
+function renderFakeSidebar() {
+  document.getElementById('sidebarroot').innerHTML =
+    '<svg width="0" height="0" style="position:absolute"><defs>' +
+    '<linearGradient id="sidebar_svg_gradient_regular_desktop" gradientTransform="rotate(90)"><stop offset="0" stop-color="#999999"/><stop offset="1" stop-color="#cccccc"/></linearGradient>' +
+    '<linearGradient id="sidebar_svg_gradient_regular_mobile" gradientTransform="rotate(90)"><stop offset="0" stop-color="#888888"/><stop offset="1" stop-color="#666666"/></linearGradient>' +
+    '</defs></svg>' +
+    '<div id="sidebar" class="sidebar___pvAa1 desktop___pvBb2"><div class="areas___pvCc3 areasDesktop___pvDd4">' +
+    '<div class="header___pvEe5"><h2 class="title___pvFf6">Areas</h2></div>' + fakeRows('desktop') + '</div></div>' +
+    '<div id="fly-out-panel" hidden><div class="areasMobile___pvGg7">' + fakeRows('mobile') + '</div></div>';
+}
+renderFakeSidebar();
+document.getElementById('menu').addEventListener('click', () => {
+  const p = document.getElementById('fly-out-panel');
+  if (p) p.hidden = !p.hidden;
+});
+
 window.tssmApp = boot(window, {}, { platform, api });
 
 // ---- Controls -----------------------------------------------------------------------------
@@ -112,6 +142,11 @@ document.getElementById('buy10').addEventListener('click', () => {
 });
 document.getElementById('log16').addEventListener('click', () => ((nextLogReply = 16), log('Next log reply: code 16'), readLogNow()));
 document.getElementById('dark').addEventListener('click', () => document.body.classList.toggle('dark-mode'));
+document.getElementById('redraw').addEventListener('click', () => (renderFakeSidebar(), log('Fake sidebar redrawn (like a React re-render)')));
+document.getElementById('nosidebar').addEventListener('click', () => {
+  document.getElementById('sidebarroot').innerHTML = '';
+  log('Fake sidebar removed: the floating button should appear');
+});
 document.getElementById('reset').addEventListener('click', () => {
   window.tssmApp && window.tssmApp.stop();
   for (const k of Object.keys(localStorage)) if (k.startsWith('tssm.') || k.startsWith(GM_PREFIX)) localStorage.removeItem(k);
