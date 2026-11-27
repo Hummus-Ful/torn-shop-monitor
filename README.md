@@ -16,7 +16,7 @@ anything in. See [PLAN.md](PLAN.md) for the full design.
 | 6. Build script (one `.user.js`) | Done, tested; built file checked in a browser with fake GM functions |
 | 7. Desktop live check | Done: Chrome + Tampermonkey with a real key (key check, one leader across two tabs, handover, real alert, shop link, snooze and dismiss) |
 | 8. Purchase tracking | Built, tested; checked in the dev preview. Live check done: the log needs a **Full Access** key, and `from` filters by time |
-| 9. Mobile check, release 1.0 | Built, tested: PDA notifications off, catch-up when a page comes back, "Running in" status row, version 1.0.0, Greasy Fork header. **Waiting for the Torn PDA (Android) check below** |
+| 9. Mobile check, release 1.0 | Built, tested: PDA notifications off, catch-up when a page comes back, "Running in" status row, version 1.0.0, Greasy Fork header. Torn PDA (Android) check passed (all 11 steps, 2026-11-27, with v1.0.0-rc.2 from Greasy Fork), so `PDA_httpGet` sends the `Authorization` header. Released as v1.0.0 |
 
 ## Install
 
@@ -27,7 +27,7 @@ npm run build
 ```
 
 This writes `dist/torn-shop-monitor.user.js` (not committed; `dist/` is in `.gitignore`).
-The desktop steps were confirmed on real Torn in milestone 7 (Chrome + Tampermonkey). The mobile steps are still to be confirmed in milestone 9.
+The desktop steps were confirmed on real Torn in milestone 7 (Chrome + Tampermonkey). The Torn PDA steps were confirmed in milestone 9 (Torn PDA on Android, installed from Greasy Fork).
 
 **Tampermonkey or Violentmonkey (desktop, Android)**
 
@@ -103,7 +103,8 @@ On Torn PDA for Android, with the 1.0.0 build. Each step is a yes or no; note an
 11. Open a second PDA tab on Torn: only one tab checks (Status: "This tab checks" yes in one,
     no in the other), and "API calls, last 60 s" stays at about 2-3.
 
-When every step passes, merge `feature/milestone-9`, tag `v1.0.0`, and upload to Greasy Fork if
+All 11 steps passed on 2026-11-27 (v1.0.0-rc.2, installed from Greasy Fork as an unlisted script).
+For a new release: merge, tag `vX.Y.Z`, and update Greasy Fork if
 wanted.
 
 ## Development
@@ -281,7 +282,11 @@ joins them into one file and removes the `import`/`export` lines.
   `PDA_httpGet(url, headers = {})` (headers optional "for backwards compatibility") and resolves to
   `{ status, statusText, responseText, responseHeaders }`, which is what the script uses. No minimum
   PDA version is given: on a very old PDA that ignores headers, Torn answers code 2 and the script
-  stops at once as "API key rejected" (no repeated calls). Step 3 of the mobile check confirms it.
+  stops at once as "API key rejected" (no repeated calls). Confirmed on a real phone in the milestone 9 check (step 3 passed).
+- **Torn PDA can't take a pasted script here; Greasy Fork is the way in.** Testing builds go to
+  Greasy Fork as an unlisted script from a GitHub pre-release (`vX.Y.Z-rc.N` tag). A tag pushed
+  before GitHub Actions was allowed on the repo never ran its workflow (`v1.0.0-rc.1`); pushing a
+  new tag fixed it.
 - **Two tabs at the exact same moment** can both write the leader lock; each reads back the lock
   and the last write wins, so at worst one extra call happens. The shared next-check time keeps
   this from repeating.

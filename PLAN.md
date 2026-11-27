@@ -8,7 +8,7 @@ Plan as of 2026-11-27. Exported from the planning doc for use in Claude Code.
 - Ask for approval before creating or editing each file and before running each command. Show the exact command.
 - Tests use Node's built-in `node:test` only, and must **never** call the network. The stock data fixture is `test/fixtures/cityshops.json` (a real `/v2/torn/cityshops` response: 14 shops, 110 items). The purchase log fixture is `test/fixtures/userlog.json` (a real `/v2/user/log?log=4200` response: 5 shop buys, anonymised before the repo went public: entry IDs and times of day replaced).
 - No API key is ever written into code, tests, docs or the command line. Tests use made-up keys and fake responses.
-- Milestones 1–8 are done (milestone 8's live check confirmed a Full Access key for the log and that `from` filters). Milestone 9 is built on `feature/milestone-9`; its Torn PDA check is next. The items still under "Open items" use the stand-ins listed there.
+- Milestones 1–8 are done (milestone 8's live check confirmed a Full Access key for the log and that `from` filters). Milestone 9 is done: the Torn PDA check passed and 1.0.0 is released. The items still under "Open items" use the stand-ins listed there.
 
 ## Overview
 
@@ -307,7 +307,7 @@ torn-shop-monitor/
 6. **Build script.** One installable `.user.js`; ASCII check; version number in the header.
 7. **Desktop live check (with the user's OK).** Their test key, two tabs, a real alert.
 8. **Purchase tracking.** Built: `src/purchases.js` with tests on the log fixture, the log call in the leader tab (every 2 min and before an alert), the Today section fed from the log. Live check done: the log needs a Full Access key, and `from` filters by time. Changed from this plan: no second test call to the log when a key is saved; the first log read shows the result within seconds.
-9. **Mobile check, then release 1.0.** Torn PDA and Android Tampermonkey; Greasy Fork only if the user wants it public. Built: PDA notifications off (GMforPDA's `GM_notification` is a `confirm()`), catch-up when a page becomes visible, "Running in" status row, version 1.0.0 with `@license MIT` and `@author` for Greasy Fork. `PDA_httpGet(url, headers)` confirmed from Torn PDA's `TornPDA_API.js`. Scope agreed with the user: Torn PDA on Android only; open items ship as known limits. Waiting for the user's PDA check (README "Mobile check").
+9. **Mobile check, then release 1.0.** Torn PDA and Android Tampermonkey; Greasy Fork only if the user wants it public. Built: PDA notifications off (GMforPDA's `GM_notification` is a `confirm()`), catch-up when a page becomes visible, "Running in" status row, version 1.0.0 with `@license MIT` and `@author` for Greasy Fork. `PDA_httpGet(url, headers)` confirmed from Torn PDA's `TornPDA_API.js`. Scope agreed with the user: Torn PDA on Android only; open items ship as known limits. Torn PDA check passed on 2026-11-27 (all steps, rc.2 installed from Greasy Fork, unlisted); released as v1.0.0.
 
 Purchase tracking comes after the desktop check on purpose: everything else can be built and used before the log details arrive, with the manual +/− counter in the meantime.
 
