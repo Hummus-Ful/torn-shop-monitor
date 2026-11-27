@@ -222,7 +222,8 @@ joins them into one file and removes the `import`/`export` lines.
   and came back during the trip alerts once, if it is in stock when you're back.
 - **A failed status read never holds checking back**: the stock check runs as if you were Okay.
   Key errors still stop checking through the stock call right after it. **Code 16** on the
-  status turns the travel check off (status row "Travel check: Off") until a new key is saved or
+  status (not expected: a Public key can read it)
+  turns the travel check off (status row "Travel check: Off") until a new key is saved or
   Resume is pressed; alerts then also show while away, as before 1.2.
 - **No cap on long pauses.** A revive, jail bust or early return isn't seen until `until` (or 5
   min) is reached; **I'm back: check now** asks at once.
@@ -350,5 +351,5 @@ joins them into one file and removes the `import`/`export` lines.
 - **`status.until` is a Unix time in seconds, not a duration** (landing time, hospital or jail
   release). `0` or `null` (as when abroad) means "no end time": ask again in 5 minutes. A small
   positive value (before 2001) is read as seconds from now, in case Torn ever sends a duration.
-- **Which key level can read `/v2/user/travel`** isn't confirmed yet (to check in the live check).
-  If a key can't, the travel check turns itself off and stock alerts carry on.
+- **A Public key can read `/v2/user/travel`** (confirmed by the user), so travel detection works
+  with every key level. The code 16 handling stays as a safety net only.

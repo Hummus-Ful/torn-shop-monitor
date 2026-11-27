@@ -31,7 +31,7 @@ One request to `GET https://api.torn.com/v2/torn/cityshops` returns every shop a
 | --- | --- | --- |
 | Response shape | `cityshops[]` → `{id, name, items[]}`; each item `{id, name, price, stock: {current, default}}` | User's pasted response |
 | Shop IDs | 100 Big Al's Gun Shop, 101 Sally's Sweet Shop, 102 TC Clothing, 103 Bits 'n' Bobs, 104 Jewelry Store, 105 Super Store, 106 Cyber Force, 107 Docks, 108 Post Office, 109 Pawn Shop, 110 Pharmacy, 111 Nikeh Performance, 112 Recycling Center, 113 Print Store | User's pasted response |
-| Key level needed | Public (the lowest) for shop stock; **Full Access** for the purchase log | [torn-cargo-assistant](https://github.com/loxley314/torn-cargo-assistant); user's live check (milestone 8) |
+| Key level needed | Public (the lowest) for shop stock and the user's status (`/v2/user/travel`); **Full Access** for the purchase log | [torn-cargo-assistant](https://github.com/loxley314/torn-cargo-assistant); user's live check (milestone 8) |
 | Auth | Header `Authorization: ApiKey <key>`, never in the URL | User's curl example |
 | Server cache | Every response is cached for 29 s, so checking more often than every 30 s gains nothing | [Torn OpenAPI spec](https://www.torn.com/swagger/openapi.json) |
 | Request limit | 100 requests per minute per user, across all keys | [Torn API docs](https://staticfiles.torn.com/api.html) |
@@ -318,7 +318,7 @@ Purchase tracking comes after the desktop check on purpose: everything else can 
 | Item | Needed by | Stand-in until then |
 | --- | --- | --- |
 | Store links for 8 shops (table below) | Step 5 | Popup button opens the City map (`https://www.torn.com/city.php`) |
-| ~~Travel detection~~ Built in 1.2: `/v2/user/travel` status before each check (see Travel and status above). Still to confirm live: the lowest key level that can read it. | Step 5 | Done |
+| ~~Travel detection~~ Built in 1.2: `/v2/user/travel` status before each check (see Travel and status above). A Public key can read it (confirmed by the user). | Step 5 | Done |
 | Missing items: any items or shops not in the sample (e.g. Cyber Force's items) | Step 2 (optional) | Live merge adds them when they appear |
 | Error code list from the API docs page | Step 3 (optional) | Codes as in Error handling |
 
