@@ -8,13 +8,14 @@ import {
 } from './view.js';
 import { createSidebarEntry, badgeFor } from './sidebar.js';
 
-const SHELL =
+// The Watch list section starts collapsed: it opens only when the user clicks its summary.
+export const SHELL =
   '<button type="button" class="tssm-fab" aria-label="Shop Monitor" title="Shop Monitor (drag to move)">Shop</button>' +
   '<div class="tssm-panel" role="dialog" aria-label="Shop Monitor" hidden>' +
   '<div class="tssm-panel-head"><h3>Shop Monitor</h3>' +
   '<button type="button" class="tssm-icon" data-action="close-panel" aria-label="Close">\u00d7</button></div>' +
   '<details open><summary>Status</summary><div data-part="status"></div></details>' +
-  '<details open><summary>Watch list</summary>' +
+  '<details><summary>Watch list</summary>' +
   '<input type="search" class="tssm-search" placeholder="Search items or shops" aria-label="Search items">' +
   '<div class="tssm-list" data-part="list"></div></details>' +
   '<details open><summary>Today</summary><div data-part="today"></div></details>' +
