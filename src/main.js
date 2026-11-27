@@ -8,16 +8,18 @@
 // Sound and the system notification come from the leader tab only, so they happen once.
 // The leader also reads the purchase log every 2 min and right before an alert, so
 // "You can buy now" uses a fresh count; the count is shown in every tab's Today section.
+// Before each check the leader reads the user's status: when it isn't "Okay" (flying, abroad,
+// hospital, jail, ...), checks and log reads pause, and an open alert goes back to "held".
 import {
   decideAlerts, snoozeRecord, dismissRecord, mergeCatalog, currentCount, dayKey, clampInterval,
   isValidKeyFormat, maskKey, maskSecrets, createLogger, DAILY_LIMIT, DEFAULT_INTERVAL_SEC,
-  isTravelling as travelStandIn,
 } from './core.js';
 import { catalogItems } from './catalog.js';
 import { createPlatform } from './platform.js';
 import { createApiClient } from './api.js';
 import { createLeaderLock, createSharedState, createPoller, LOCK_STALE_MS } from './leader.js';
 import { createPurchaseTracker } from './purchases.js';
+import { createTravelTracker } from './travel.js';
 import { buildStatus, buildToday, buildAlertRows, updateWatchList, parseBoughtInput, formatNumber } from './view.js';
 import { createUi } from './ui.js';
 
@@ -53,11 +55,10 @@ function writeJson(storage, key, value) {
   else storage.setItem(key, JSON.stringify(value));
 }
 
-// deps = { platform, api, storage (localStorage), clock, createUi(actions) -> ui, tabId?, isTravelling?, catalog? }
+// deps = { platform, api, storage (localStorage), clock, createUi(actions) -> ui, tabId?, catalog? }
 // ui = { render(vm), playSound(), openPanel(), openUrl(url) }
 export function createApp(deps) {
   const { platform, api, storage, clock } = deps;
-  const isTravelling = deps.isTravelling || travelStandIn;
   const catalog = deps.catalog || catalogItems();
   const S = platform.settings;
   const lock = createLeaderLock({ storage, now: () => clock.now(), tabId: deps.tabId });
@@ -87,6 +88,12 @@ export function createApp(deps) {
   const purchases = typeof api.fetchPurchaseLog === 'function'
     ? createPurchaseTracker({ storage, api, clock, setBought })
     : null;
+
+  // Needs an API client that can read the status; without one, checking never pauses.
+  const travel = typeof api.fetchStatus === 'function'
+    ? createTravelTracker({ storage, api, clock })
+    : null;
+  const isTravelling = () => !!(travel && travel.away());
 
   function setAlertKeys(fn) {
     const alert = readJson(storage, ALERT_KEY);
@@ -149,6 +156,21 @@ export function createApp(deps) {
     refresh();
   }
 
+  // ---- Leader only: a status read says the user can't buy now ----------------
+  // The open alert goes away and its items are re-armed (held), so they alert again after the
+  // pause if they are still in stock. Dismissed items stay dismissed.
+  function onAway() {
+    const alert = readJson(storage, ALERT_KEY);
+    const keys = alert && Array.isArray(alert.keys) ? alert.keys : [];
+    if (keys.length) {
+      const records = readJson(storage, RECORDS_KEY) || {};
+      for (const k of keys) if (records[k]) records[k] = { ...records[k], notified: false };
+      writeJson(storage, RECORDS_KEY, records);
+      storage.removeItem(ALERT_KEY);
+    }
+    refresh();
+  }
+
   // ---- Every tab --------------------------------------------------------------
   function keyView() {
     const k = platform.key.get();
@@ -171,7 +193,7 @@ export function createApp(deps) {
     const alertIsNew = popup.rows.length > 0 && popup.id !== lastAlertId;
     if (popup.rows.length) lastAlertId = popup.id;
     const vm = {
-      status: buildStatus({ state: st, now, leader, travelling: isTravelling(), platform: platform.kind }),
+      status: buildStatus({ state: st, now, leader, travel: travel ? travel.get() : null, platform: platform.kind }),
       today,
       options: { ...settings, canNotify: !!platform.notify },
       key: keyView(),
@@ -255,6 +277,7 @@ export function createApp(deps) {
         platform.key.set(k);
         poller.resume();
         if (purchases) purchases.reset();
+        if (travel) travel.reset();
         setKeyMessage('Key saved. Checking starts within a few seconds.', true, k);
       } else if (r.reason === 'rejected') {
         setKeyMessage('Torn rejected this key. It was not saved.', false, k);
@@ -274,6 +297,7 @@ export function createApp(deps) {
     resume() {
       poller.resume();
       if (purchases) purchases.reset();
+      if (travel) travel.reset();
       refresh();
     },
     setButtonPos(pos) {
@@ -296,6 +320,8 @@ export function createApp(deps) {
     hasKey: () => !!platform.key.get(),
     onResult,
     purchases,
+    travel,
+    onAway,
     onStatus: (s) => {
       leader = s.leader;
       refresh();

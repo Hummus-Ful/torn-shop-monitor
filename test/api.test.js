@@ -111,6 +111,37 @@ describe('testKey', () => {
   });
 });
 
+describe('fetchStatus', () => {
+  const status = { description: 'Traveling to Mexico', details: null, state: 'Traveling', color: 'blue', until: 1795000000, plane_image_type: 'airliner' };
+
+  test('calls /v2/user/travel with the key only in the Authorization header', async () => {
+    const request = fakeRequest(ok({ profile: { id: 1, name: 'x', level: 1, gender: 'Male', status } }));
+    const api = createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog });
+    const r = await api.fetchStatus();
+    assert.deepEqual(r, { ok: true, status: { state: 'Traveling', description: 'Traveling to Mexico', until: 1795000000 } });
+    assert.deepEqual(request.calls, [{ url: 'https://api.torn.com/v2/user/travel', headers: { Authorization: 'ApiKey ' + FAKE_KEY } }]);
+  });
+
+  test('no key: no request at all', async () => {
+    const request = fakeRequest(ok({}));
+    const api = createApiClient({ request, getKey: () => '', log: quietLog });
+    assert.equal((await api.fetchStatus()).error.kind, 'no-key');
+    assert.equal(request.calls.length, 0);
+  });
+
+  test('Torn error, odd shape and network error', async () => {
+    const request = fakeRequest(
+      ok({ error: { code: 16, error: 'Access level of this key is not high enough' } }),
+      ok({ profile: {} }),
+      new RequestError('Network error', 'network'),
+    );
+    const api = createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog });
+    assert.deepEqual((await api.fetchStatus()).error, { code: 16, message: 'Access level of this key is not high enough', kind: 'api' });
+    assert.equal((await api.fetchStatus()).error.kind, 'invalid-response');
+    assert.equal((await api.fetchStatus()).error.kind, 'network');
+  });
+});
+
 test('no-network guard is active in tests', () => {
   assert.throws(() => fetch('https://api.torn.com/'), /blocked in tests/);
 });

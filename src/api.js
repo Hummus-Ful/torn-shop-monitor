@@ -1,8 +1,10 @@
-// Torn API client for /v2/torn/cityshops and the purchase log (/v2/user/log?log=4200).
+// Torn API client for /v2/torn/cityshops, the purchase log (/v2/user/log?log=4200) and the
+// user's status (/v2/user/travel).
 // It gets its `request(url, headers)` function from the platform layer (or a fake in tests),
 // so it never touches the network by itself. The key goes only in the Authorization header.
 import { parseCityShops, isValidKeyFormat, createLogger } from './core.js';
 import { logUrl, parsePurchaseLog } from './purchases.js';
+import { TRAVEL_URL, parseUserStatus } from './travel.js';
 
 export const CITYSHOPS_URL = 'https://api.torn.com/v2/torn/cityshops';
 
@@ -59,6 +61,21 @@ export function createApiClient({ request, getKey, log }) {
     return { ok: true, entries: parsed.entries };
   }
 
+  // The user's status (Okay, Traveling, Abroad, Hospital, ...). Same result shapes, with `status`.
+  async function fetchStatus() {
+    const key = getKey();
+    if (!key) return { ok: false, error: { code: 1, kind: 'no-key', message: 'No API key set' } };
+    const r = await getJson(TRAVEL_URL, key);
+    if (!r.ok) return r;
+    const parsed = parseUserStatus(r.json);
+    if (!parsed.ok) {
+      const kind = parsed.error.code === null ? 'invalid-response' : 'api';
+      logger.warn('Status API error', parsed.error.code, parsed.error.message);
+      return { ok: false, error: { ...parsed.error, kind } };
+    }
+    return { ok: true, status: parsed.status };
+  }
+
   // Checks a key before it is saved: format first (no call), then exactly one test call.
   // Returns { ok: true } or { ok: false, reason: 'format' | 'rejected' | 'unusable' | 'error', error? }.
   async function testKey(candidate) {
@@ -73,5 +90,5 @@ export function createApiClient({ request, getKey, log }) {
     return { ok: false, reason: 'error', error: parsed.error };
   }
 
-  return { fetchCityShops, fetchPurchaseLog, testKey };
+  return { fetchCityShops, fetchPurchaseLog, fetchStatus, testKey };
 }

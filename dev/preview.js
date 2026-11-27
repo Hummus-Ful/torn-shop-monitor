@@ -30,6 +30,9 @@ let nextReply = null;
 let nextLogReply = null;
 // Fake purchase log, newest first, kept for this browser tab only.
 const buys = JSON.parse(sessionStorage.getItem('preview.buys') || '[]');
+// Fake user status for /v2/user/travel, kept for this browser tab only.
+const OKAY = { description: 'Okay', details: null, state: 'Okay', color: 'green', until: null };
+let fakeStatus = JSON.parse(sessionStorage.getItem('preview.status') || 'null') || OKAY;
 let calls = 0;
 const log = (s) => {
   const el = document.getElementById('log');
@@ -42,6 +45,9 @@ async function fakeRequest(url, headers) {
   const auth = headers && headers.Authorization ? headers.Authorization.slice(0, 11) + '…' : 'none';
   log('GET ' + url.replace('https://api.torn.com', '') + ' (auth: ' + auth + ')');
   await new Promise((r) => setTimeout(r, 300));
+  if (url.includes('/v2/user/travel')) {
+    return { status: 200, text: JSON.stringify({ profile: { id: 1, name: 'Preview', level: 1, gender: 'Enby', status: fakeStatus } }) };
+  }
   if (url.includes('/v2/user/log')) {
     const logReply = nextLogReply;
     nextLogReply = null;
@@ -120,6 +126,20 @@ for (const b of document.querySelectorAll('[data-glue]')) {
   });
 }
 document.getElementById('check-now').addEventListener('click', checkNow);
+const STATUSES = {
+  Okay: () => OKAY,
+  Traveling: () => ({ description: 'Traveling to Mexico', details: null, state: 'Traveling', color: 'blue', until: Math.floor(Date.now() / 1000) + 360, plane_image_type: 'airliner' }),
+  Abroad: () => ({ description: 'In Mexico', details: null, state: 'Abroad', color: 'blue', until: 0 }),
+  Hospital: () => ({ description: 'In hospital for 2 mins', details: 'Hospitalized by someone', state: 'Hospital', color: 'red', until: Math.floor(Date.now() / 1000) + 120 }),
+};
+for (const b of document.querySelectorAll('[data-status]')) {
+  b.addEventListener('click', () => {
+    fakeStatus = STATUSES[b.getAttribute('data-status')]();
+    sessionStorage.setItem('preview.status', JSON.stringify(fakeStatus));
+    log('Fake status: ' + fakeStatus.description + '; status read within 5 s');
+    checkNow();
+  });
+}
 document.getElementById('err2').addEventListener('click', () => ((nextReply = 2), log('Next reply: code 2'), checkNow()));
 document.getElementById('err5').addEventListener('click', () => ((nextReply = 5), log('Next reply: code 5'), checkNow()));
 document.getElementById('errnet').addEventListener('click', () => ((nextReply = 'network'), log('Next reply: network error'), checkNow()));
