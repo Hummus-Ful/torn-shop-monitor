@@ -1,0 +1,26 @@
+Torn Shop Stock Monitor checks Torn's city shop stock every 30 seconds and shows a popup as soon as an item you watch is back in stock, with a button that opens the shop.
+
+**It only alerts.** It never buys, clicks or fills in anything for you; buying stays manual, in line with Torn's rules.
+
+## What it does
+
+- Pick items to watch from a built-in list of every city shop item (search by item or shop). Optional minimum stock per item.
+- When a watched item goes from sold out to in stock, a popup shows the stock, the price, how many you can still buy today, the total cost and a **Go to shop** button. Snooze 10 min or Dismiss.
+- Counts today's city shop purchases (100 a day across all shops, resets at 00:00 TCT) from your activity log, or by hand.
+- Optional beep and (desktop) system notification; the tab title flashes.
+- Only one Torn tab checks the API, so several open tabs don't add calls: about 2-3 calls a minute in total.
+
+## API key
+
+- **Torn PDA:** uses your PDA API key automatically.
+- **Tampermonkey / Violentmonkey:** paste a key in the panel. Use a dedicated key named "Shop Monitor". A **Public** key is enough for stock alerts; counting purchases from the activity log needs **Full Access** (otherwise you count by hand).
+- The key is stored only in your userscript manager's storage (or comes from Torn PDA), is sent only to api.torn.com in the `Authorization` header (never in a URL), and is never shared between tabs.
+
+## Data use
+
+The script only calls `https://api.torn.com/v2/torn/cityshops` (shop stock) and `https://api.torn.com/v2/user/log?log=4200` (your shop purchases, today only). Nothing is sent anywhere else.
+
+## Known limits
+
+- Alerts need an open Torn page (a background tab is fine on desktop; on phones, the page must be in the foreground).
+- No travel detection yet: alerts also show while flying or abroad.

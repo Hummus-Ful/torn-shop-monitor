@@ -184,6 +184,25 @@ describe('notification and menu', () => {
     assert.equal(p.notify, null);
     assert.equal(p.registerMenu, null);
   });
+
+  test('Torn PDA with GMforPDA stand-ins: still PDA, no notify or menu, no GM storage', () => {
+    const gm = new Map();
+    const { env } = pdaEnv(FAKE_KEY, async () => ({}));
+    env.GM_notification = () => assert.fail('GMforPDA notification is a blocking confirm()');
+    env.GM_registerMenuCommand = () => assert.fail('no menu on PDA');
+    env.GM_xmlhttpRequest = () => assert.fail('requests go through PDA_httpGet');
+    env.GM_getValue = (k, d) => (gm.has(k) ? gm.get(k) : d);
+    env.GM_setValue = (k, v) => gm.set(k, v);
+    const p = createPlatform(env);
+    assert.equal(p.kind, 'pda');
+    assert.equal(p.notify, null);
+    assert.equal(p.registerMenu, null);
+    assert.equal(p.key.source, 'pda');
+    assert.equal(p.key.get(), FAKE_KEY);
+    p.settings.set('sound', false);
+    assert.equal(env.localStorage.getItem('tssm.sound'), 'false');
+    assert.equal(gm.size, 0);
+  });
 });
 
 describe('fallback (no userscript manager)', () => {

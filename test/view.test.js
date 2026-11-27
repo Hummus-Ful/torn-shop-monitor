@@ -185,6 +185,15 @@ describe('panel sections', () => {
     assert.ok(renderStatus(buildStatus({ state: { stopped: { reason: 'Key owner is inactive', keyProblem: false } }, now: T0 })).includes('data-action="resume"'));
     assert.ok(buildStatus({ state: {}, now: T0, travelling: true }).rows.some((r) => r[0] === 'Travel'));
   });
+  test('status: where the script runs', () => {
+    const last = (platform) => buildStatus({ state: {}, now: T0, platform }).rows.at(-1);
+    assert.deepEqual(last('pda'), ['Running in', 'Torn PDA']);
+    assert.deepEqual(last('gm'), ['Running in', 'Userscript manager (Tampermonkey or Violentmonkey)']);
+    assert.deepEqual(last('none'), ['Running in', 'No userscript manager found: no requests are made']);
+    for (const p of [undefined, 'other', 'toString']) {
+      assert.ok(!buildStatus({ state: {}, now: T0, platform: p }).rows.some((r) => r[0] === 'Running in'));
+    }
+  });
   test('today: count, reset time', () => {
     const t = Date.UTC(2026, 10, 27, 20, 48);
     const today = buildToday({ day: '2026-11-27', bought: 20 }, t);
