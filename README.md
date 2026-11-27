@@ -111,6 +111,28 @@ All 11 steps passed on 2026-11-27 (v1.0.0-rc.2, installed from Greasy Fork as an
 For a new release: merge, tag `vX.Y.Z`, and update Greasy Fork if
 wanted.
 
+## Travel check (1.2)
+
+With the 1.2.0 build and a real key (Public is enough), on desktop or Torn PDA. Keep the panel
+open on the Status section. A trip to Mexico is the shortest. Each step is a yes or no.
+
+1. In Torn (status Okay): Status is **OK**, there is no "Your status" or "Travel check" row, and
+   "API calls, last 60 s" is about 4 (status + stock every 30 s, plus the log every 2 min).
+2. Optional: have an alert open (an item in stock), then take off. The popup closes.
+3. Take off. Within 30 s Status says **Not checking: Traveling to Mexico (shops need status
+   Okay)**, "Your status" says **Traveling, ends in N min**, and **Next check** matches Torn's own
+   landing time. This confirms `status.until` is the landing time in Unix seconds.
+4. A minute later, "API calls, last 60 s" is **0**: no calls during the flight.
+5. After landing abroad (within a few seconds of the landing time): Status shows Torn's
+   description (for example **In Mexico**), "Your status" says **Abroad**, and Next check is at
+   most 5 min away. About one call every 5 minutes.
+6. Press **I'm back: check now** while abroad: one status call, and the pause carries on.
+7. With a second Torn tab open: both show the same pause; only one says "This tab checks: yes".
+8. Fly back. "Your status" says **Traveling** with the return time; no calls during the flight.
+9. Back in Torn: within about 30 s of landing, Status is **OK**, stock checks run again, and an
+   item that is in stock (and wasn't dismissed) alerts.
+10. Optional: in hospital or jail, the same pause shows with Torn's description and release time.
+
 ## Development
 
 Needs Node.js 22 or later (for `node --test` with a glob). No packages to install.
