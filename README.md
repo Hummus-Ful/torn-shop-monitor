@@ -17,7 +17,7 @@ anything in. See [PLAN.md](PLAN.md) for the full design.
 | 7. Desktop live check | Done: Chrome + Tampermonkey with a real key (key check, one leader across two tabs, handover, real alert, shop link, snooze and dismiss) |
 | 8. Purchase tracking | Built, tested; checked in the dev preview. Live check done: the log needs a **Full Access** key, and `from` filters by time |
 | 9. Mobile check, release 1.0 | Built, tested: PDA notifications off, catch-up when a page comes back, "Running in" status row, version 1.0.0, Greasy Fork header. Torn PDA (Android) check passed (all 11 steps, 2026-11-27, with v1.0.0-rc.2 from Greasy Fork), so `PDA_httpGet` sends the `Authorization` header. Released as v1.0.0 |
-| 1.1 Sidebar entry | Built, tested; checked in the dev preview (desktop, mobile menu, redraw, no sidebar). **Waiting for the live check (desktop and Torn PDA)** |
+| 1.1 Sidebar entry | Done: built, tested, checked in the dev preview. Live check passed (2026-11-28, v1.1.0-rc.2 from Greasy Fork) on desktop (Tampermonkey) and Torn PDA: row at the end of the Areas list, opens the panel, badge, dark mode, works next to TornTools and T.E.S. Released as v1.1.0 |
 
 ## Install
 
@@ -291,10 +291,10 @@ joins them into one file and removes the `import`/`export` lines.
   `active` class, which made its entry look like the current page.
 
 ## Gotchas
-- **Torn's mobile menu selector is not seen on a real page yet.** `#fly-out-panel
-  [class*="areasMobile"]` comes from the Fortie script; the saved page was desktop only. The
-  Torn PDA live check confirms it. If Torn's markup changes, the fallback button appears, so the
-  panel can always be opened.
+- **Torn's mobile menu selector** `#fly-out-panel [class*="areasMobile"]` came from the Fortie
+  script (the saved torn.com page was desktop only); the Torn PDA live check (1.1) confirmed the
+  row shows there. If Torn's markup changes, the fallback button appears, so the panel can always
+  be opened.
 
 - **`\u` escapes written by Claude Code's file tool were turned into the real characters**
   (`…` became `...` as one character, `×` became a multiplication sign). The source looked
