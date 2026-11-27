@@ -2,7 +2,8 @@
 //
 // Torn's class names end in a hash that changes with each Torn release (area-desktop___fRqIk),
 // so everything is found by partial class name ([class*="areas___"]) and by the rows' ids
-// (nav-home, nav-city, ...). Our row is built from EMPTY copies of a Torn row's own elements
+// (nav-home, nav-city, ...). Our row is appended at the END of the list once and never moved.
+// It is built from EMPTY copies of a Torn row's own elements
 // (row > areaRow > link > icon wrap + name), so it gets Torn's look in light and dark mode
 // without copying any of Torn's content. Torn redraws the sidebar (React), so the row is put
 // back by a watcher. If no row can be shown, the floating button stays as a fallback.
@@ -32,12 +33,6 @@ export function cleanClasses(className) {
 // the first Torn area row (id nav-...) that has a link, or -1.
 export function pickTemplateIndex(rows) {
   return rows.findIndex((r) => typeof r.id === 'string' && r.id.startsWith('nav-') && r.hasLink);
-}
-
-// Where our row goes: right after City (the shops are in the City), else at the end.
-// Returns the index of the row to insert after, or -1 for "append at the end".
-export function insertAfterIndex(rows) {
-  return rows.findIndex((r) => r.id === 'nav-city');
 }
 
 // Badge next to the name: the number of items in the alert popup, or "!" when checking
@@ -147,7 +142,8 @@ export function createSidebarEntry({ document: doc, window: win, onClick, onChan
     }
   }
 
-  // Adds the row to every Torn menu that lacks it. Cheap when nothing changed.
+  // Adds the row at the end of every Torn menu that lacks it. A row that is already there is
+  // never moved, whatever Torn or other scripts add after it. Cheap when nothing changed.
   function ensure() {
     for (const menu of MENUS) {
       for (const list of doc.querySelectorAll(menu.selector)) {
@@ -168,9 +164,7 @@ export function createSidebarEntry({ document: doc, window: win, onClick, onChan
             onClick();
           }
         });
-        const after = insertAfterIndex(info);
-        if (after >= 0 && children[after].nextSibling) list.insertBefore(built.row, children[after].nextSibling);
-        else list.appendChild(built.row);
+        list.appendChild(built.row);
         applyState(built.row);
       }
     }

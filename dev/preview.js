@@ -143,6 +143,24 @@ document.getElementById('buy10').addEventListener('click', () => {
 document.getElementById('log16').addEventListener('click', () => ((nextLogReply = 16), log('Next log reply: code 16'), readLogNow()));
 document.getElementById('dark').addEventListener('click', () => document.body.classList.toggle('dark-mode'));
 document.getElementById('redraw').addEventListener('click', () => (renderFakeSidebar(), log('Fake sidebar redrawn (like a React re-render)')));
+// Another script adding its own row to the end of the Areas list (like TornTools or Fortie).
+function otherRow(id, name) {
+  const list = document.querySelector('[class*="areas___"]');
+  if (!list) return null;
+  let row = document.getElementById(id);
+  if (!row) {
+    row = document.createElement('div');
+    row.id = id;
+    row.className = 'area-desktop___pv1Aa notList___pv2Bb';
+    row.innerHTML = '<div class="areaRow___pv5Ee"><a href="#" class="link___pv6Ff desktopLink___pv7Gg"><span class="linkName___pv0Jj">' + name + '</span></a></div>';
+  }
+  list.appendChild(row);
+  return row;
+}
+document.getElementById('otherrow').addEventListener('click', () => {
+  otherRow('preview-other-' + Date.now(), 'Other script');
+  log('Another script added a row at the end: Shop Monitor stays where it is (it is never moved)');
+});
 document.getElementById('nosidebar').addEventListener('click', () => {
   document.getElementById('sidebarroot').innerHTML = '';
   log('Fake sidebar removed: the floating button should appear');

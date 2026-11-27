@@ -34,7 +34,7 @@ The desktop steps were confirmed on real Torn in milestone 7 (Chrome + Tampermon
 
 1. Open the userscript manager's dashboard and create a new script (the **+** tab).
 2. Replace everything in the editor with the contents of `dist/torn-shop-monitor.user.js`, then save.
-3. Open any torn.com page. A **Shop Monitor** row appears in Torn's sidebar menu, right after City
+3. Open any torn.com page. A **Shop Monitor** row appears at the end of Torn's Areas menu
    (in the mobile menu on phones). On a page without Torn's sidebar, a round **Shop** button
    appears on the right instead.
 4. On the first check, the manager asks to allow requests to `api.torn.com`. Choose
@@ -85,7 +85,7 @@ identify a script by them, and changing either installs a second copy next to th
 
 On Torn PDA for Android, with the 1.0.0 build. Each step is a yes or no; note anything odd.
 
-1. Install as above. The **Shop Monitor** row appears in the mobile menu, after City.
+1. Install as above. The **Shop Monitor** row appears at the end of the mobile menu's areas.
 2. Status shows **Running in: Torn PDA**; API key shows the PDA key masked, with no warning.
 3. Tick one item and wait 30 s. Status is **OK** and Last check updates. This proves Torn PDA
    sends the `Authorization` header (`PDA_httpGet(url, headers)`). If instead it says **API key
@@ -268,8 +268,7 @@ joins them into one file and removes the `import`/`export` lines.
   page yet; there is no page-`fetch` fallback without a userscript manager.
 - **Sidebar row instead of the floating button (1.1).** `src/sidebar.js` adds a **Shop Monitor**
   row to Torn's "Areas" menu (`[class*="areas___"]`) and to the mobile menu
-  (`#fly-out-panel [class*="areasMobile"]`), right after City (the shops are in the City), else at
-  the end. Torn's class names end in a hash that changes with Torn releases, so menus are found by
+  (`#fly-out-panel [class*="areasMobile"]`), appended at the **end of the list**. Torn's class names end in a hash that changes with Torn releases, so menus are found by
   partial class name and rows by their `nav-...` ids. The row is built from **empty copies** of a
   Torn row's own elements (row > areaRow > link > icon wrap + name), so it looks like Torn's rows
   in light and dark mode, with our own shop icon filled with Torn's icon gradient. Torn's
@@ -279,6 +278,10 @@ joins them into one file and removes the `import`/`export` lines.
 - **The row is put back after Torn redraws the sidebar** (React): a `MutationObserver` on the page
   re-checks 250 ms after changes, plus a repair check every 5 s. A check only looks for our row, so
   it is cheap, and our own insert can't loop.
+- **The row is appended once and never moved.** Rows that Torn or other scripts (TornTools,
+  Fortie) add later may end up below it; that's fine. Keeping it last by moving it back was tried
+  and dropped: it moved too much, and two scripts that both force "last" keep swapping places.
+  After a redraw the row is appended again, so it is at the end again then.
 - **Fallback floating button.** It shows only when no row can be reached: no visible desktop row
   and no row in the mobile menu (that menu is hidden until opened but counts as reachable). Its
   drag and saved position work as before.

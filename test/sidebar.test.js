@@ -1,7 +1,7 @@
 import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanClasses, pickTemplateIndex, insertAfterIndex, badgeFor, needsFab, iconSvg, MENUS } from '../src/sidebar.js';
+import { cleanClasses, pickTemplateIndex, badgeFor, needsFab, iconSvg, MENUS } from '../src/sidebar.js';
 
 // Row descriptions as in Torn's "Areas" menu (from a saved torn.com page): a header, a
 // TornTools notice, then nav-... rows; TornTools/other scripts add rows at the end.
@@ -27,11 +27,6 @@ describe('sidebar row', () => {
     assert.equal(pickTemplateIndex([{ id: 'nav-home', hasLink: false }, { id: 'nav-city', hasLink: true }]), 1);
     assert.equal(pickTemplateIndex([{ id: 'ttUpdateNotice', hasLink: true }]), -1);
     assert.equal(pickTemplateIndex([]), -1);
-  });
-
-  test('the row goes after City, else at the end', () => {
-    assert.equal(insertAfterIndex(AREAS), 4);
-    assert.equal(insertAfterIndex(AREAS.filter((r) => r.id !== 'nav-city')), -1);
   });
 
   test('badge: alert count, "!" when stopped, else nothing', () => {
