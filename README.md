@@ -18,7 +18,7 @@ anything in. See [PLAN.md](PLAN.md) for the full design.
 | 8. Purchase tracking | Built, tested; checked in the dev preview. Live check done: the log needs a **Full Access** key, and `from` filters by time |
 | 9. Mobile check, release 1.0 | Built, tested: PDA notifications off, catch-up when a page comes back, "Running in" status row, version 1.0.0, Greasy Fork header. Torn PDA (Android) check passed (all 11 steps, 2026-11-27, with v1.0.0-rc.2 from Greasy Fork), so `PDA_httpGet` sends the `Authorization` header. Released as v1.0.0 |
 | 1.1 Sidebar entry | Done: built, tested, checked in the dev preview. Live check passed (2026-11-28, v1.1.0-rc.2 from Greasy Fork) on desktop (Tampermonkey) and Torn PDA: row at the end of the Areas list, opens the panel, badge, dark mode, works next to TornTools and T.E.S. Released as v1.1.0 |
-| 1.2 Travel detection | Built, tested; checked in the dev preview. Status from `/v2/user/travel` before each check; not "Okay" pauses checking. Live check with a real key not done yet |
+| 1.2 Travel detection | Built, tested; checked in the dev preview. Status from `/v2/user/basic` before each check; not "Okay" pauses checking. Live check with a real key not done yet |
 
 ## Install
 
@@ -196,7 +196,7 @@ src/core.js         pure logic: parsing, catalog merge, alert decisions, amounts
 src/platform.js     Torn PDA vs Tampermonkey: requests, storage, key
 src/api.js          cityshops, purchase log and status client, key test
 src/purchases.js    purchase log: URL, parsing, today's count, the 2-minute tracker
-src/travel.js       status (/v2/user/travel): parsing, pause planning, the shared tracker
+src/travel.js       status (/v2/user/basic): parsing, pause planning, the shared tracker
 src/leader.js       leader-tab lock, shared state, polling loop
 src/view.js         pure view logic: panel/popup data, HTML strings, styles (tested in Node)
 src/sidebar.js      "Shop Monitor" row in Torn's sidebar menu (desktop and mobile), badge, watcher
@@ -232,7 +232,7 @@ joins them into one file and removes the `import`/`export` lines.
 - **Held alerts:** when an alert can't be shown (snoozed, travelling, 100 of 100 bought), the item
   stays "not yet alerted" and alerts on the first check after the hold ends, if still in stock.
 - **Travel and status pause (1.2).** Shops can only be used in status `Okay`. Before each stock
-  check the leader reads `profile.status` from `/v2/user/travel` (one more call per check, about
+  check the leader reads `profile.status` from `/v2/user/basic` (one more call per check, about
   4-5 calls a minute in total). Any other state (Traveling, Abroad, Hospital, Jail, Federal, ...)
   pauses stock checks and log reads until `status.until`, and for at least 5 minutes; then the
   status is read again. No calls at all happen during the pause. The pause lives in shared
@@ -247,6 +247,9 @@ joins them into one file and removes the `import`/`export` lines.
   status (not expected: a Public key can read it)
   turns the travel check off (status row "Travel check: Off") until a new key is saved or
   Resume is pressed; alerts then also show while away, as before 1.2.
+- **Failed status reads are shown.** Every failed read in a row is counted, and the status panel
+  shows "Travel check: Failing (N in a row): <error>" until a read works again. Without it, a
+  broken status check would look exactly like "you are Okay".
 - **No cap on long pauses.** A revive, jail bust or early return isn't seen until `until` (or 5
   min) is reached; **I'm back: check now** asks at once.
 - **Snooze** silences an item for 10 minutes, then alerts again if it is still in stock.
@@ -373,5 +376,12 @@ joins them into one file and removes the `import`/`export` lines.
 - **`status.until` is a Unix time in seconds, not a duration** (landing time, hospital or jail
   release). `0` or `null` (as when abroad) means "no end time": ask again in 5 minutes. A small
   positive value (before 2001) is read as seconds from now, in case Torn ever sends a duration.
-- **A Public key can read `/v2/user/travel`** (confirmed by the user), so travel detection works
-  with every key level. The code 16 handling stays as a safety net only.
+- **A Public key can read `/v2/user/basic`** (Torn's OpenAPI spec: "Requires public access
+  key"), so travel detection works with every key level. The code 16 handling stays as a safety
+  net only.
+- **The status is in `/v2/user/basic`, not `/v2/user/travel`.** `/v2/user/travel` returns only
+  `{ travel: { destination, method, departed_at, arrival_at, time_left } }` (Minimal key), with no
+  `profile.status`. The first 1.2 build called it; every read failed, checking carried on, and
+  the status stayed OK during a real flight. Fixed by switching to `/v2/user/basic` and showing
+  failed reads in the panel. Lesson: check a response shape against Torn's spec
+  (https://www.torn.com/swagger/openapi.json) before building on it.

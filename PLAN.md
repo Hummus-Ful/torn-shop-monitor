@@ -31,7 +31,7 @@ One request to `GET https://api.torn.com/v2/torn/cityshops` returns every shop a
 | --- | --- | --- |
 | Response shape | `cityshops[]` → `{id, name, items[]}`; each item `{id, name, price, stock: {current, default}}` | User's pasted response |
 | Shop IDs | 100 Big Al's Gun Shop, 101 Sally's Sweet Shop, 102 TC Clothing, 103 Bits 'n' Bobs, 104 Jewelry Store, 105 Super Store, 106 Cyber Force, 107 Docks, 108 Post Office, 109 Pawn Shop, 110 Pharmacy, 111 Nikeh Performance, 112 Recycling Center, 113 Print Store | User's pasted response |
-| Key level needed | Public (the lowest) for shop stock and the user's status (`/v2/user/travel`); **Full Access** for the purchase log | [torn-cargo-assistant](https://github.com/loxley314/torn-cargo-assistant); user's live check (milestone 8) |
+| Key level needed | Public (the lowest) for shop stock and the user's status (`/v2/user/basic`); **Full Access** for the purchase log | [torn-cargo-assistant](https://github.com/loxley314/torn-cargo-assistant); user's live check (milestone 8) |
 | Auth | Header `Authorization: ApiKey <key>`, never in the URL | User's curl example |
 | Server cache | Every response is cached for 29 s, so checking more often than every 30 s gains nothing | [Torn OpenAPI spec](https://www.torn.com/swagger/openapi.json) |
 | Request limit | 100 requests per minute per user, across all keys | [Torn API docs](https://staticfiles.torn.com/api.html) |
@@ -95,7 +95,7 @@ Watch list entry: `{itemId, shopId, enabled, minStock}`. `minStock` is optional 
 
 Only one Torn tab checks the API, every 30 seconds by default, which is 2 of the user's 100 calls a minute. The purchase log adds 1 call every 2 minutes. Since 1.2 each check starts with a status call, so about 4-5 calls a minute in total.
 
-- **Travel and status (1.2).** Before each stock check the leader calls `GET https://api.torn.com/v2/user/travel` and reads `profile.status.state`. Shops can only be used in state `Okay`. Any other state (`Traveling`, `Abroad`, `Hospital`, `Jail`, `Federal`, ...) pauses stock checks and log reads until `status.until` (a Unix time in seconds), and for at least 5 minutes; then the status is read again. The pause is kept in shared `localStorage` (`tssm.travel`), so a tab that takes over keeps it. A failed status read never holds checking back; code 16 turns the travel check off until a new key or Resume.
+- **Travel and status (1.2).** Before each stock check the leader calls `GET https://api.torn.com/v2/user/basic` and reads `profile.status.state`. Shops can only be used in state `Okay`. Any other state (`Traveling`, `Abroad`, `Hospital`, `Jail`, `Federal`, ...) pauses stock checks and log reads until `status.until` (a Unix time in seconds), and for at least 5 minutes; then the status is read again. The pause is kept in shared `localStorage` (`tssm.travel`), so a tab that takes over keeps it. A failed status read never holds checking back; code 16 turns the travel check off until a new key or Resume.
 
 - **Interval.** Default 30 s, adjustable from 30 to 300 s. It can't go below 30 s, because Torn caches each response for 29 s.
 - **One leader tab.** Each tab gets a random ID. The leader writes `{tabId, time}` to a lock in `localStorage` every 10 s. If the lock is older than 25 s (tab closed or frozen), another tab takes over. Results go to `localStorage` too, so every open tab shows the same status. Only stock data is shared this way, never the key.
@@ -318,7 +318,7 @@ Purchase tracking comes after the desktop check on purpose: everything else can 
 | Item | Needed by | Stand-in until then |
 | --- | --- | --- |
 | Store links for 8 shops (table below) | Step 5 | Popup button opens the City map (`https://www.torn.com/city.php`) |
-| ~~Travel detection~~ Built in 1.2: `/v2/user/travel` status before each check (see Travel and status above). A Public key can read it (confirmed by the user). | Step 5 | Done |
+| ~~Travel detection~~ Built in 1.2: `/v2/user/basic` status before each check (see Travel and status above). A Public key can read it (Torn spec). Not `/v2/user/travel`: that one has no `profile.status`. | Step 5 | Done |
 | Missing items: any items or shops not in the sample (e.g. Cyber Force's items) | Step 2 (optional) | Live merge adds them when they appear |
 | Error code list from the API docs page | Step 3 (optional) | Codes as in Error handling |
 

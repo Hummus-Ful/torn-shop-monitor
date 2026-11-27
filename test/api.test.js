@@ -114,12 +114,12 @@ describe('testKey', () => {
 describe('fetchStatus', () => {
   const status = { description: 'Traveling to Mexico', details: null, state: 'Traveling', color: 'blue', until: 1795000000, plane_image_type: 'airliner' };
 
-  test('calls /v2/user/travel with the key only in the Authorization header', async () => {
+  test('calls /v2/user/basic with the key only in the Authorization header', async () => {
     const request = fakeRequest(ok({ profile: { id: 1, name: 'x', level: 1, gender: 'Male', status } }));
     const api = createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog });
     const r = await api.fetchStatus();
     assert.deepEqual(r, { ok: true, status: { state: 'Traveling', description: 'Traveling to Mexico', until: 1795000000 } });
-    assert.deepEqual(request.calls, [{ url: 'https://api.torn.com/v2/user/travel', headers: { Authorization: 'ApiKey ' + FAKE_KEY } }]);
+    assert.deepEqual(request.calls, [{ url: 'https://api.torn.com/v2/user/basic', headers: { Authorization: 'ApiKey ' + FAKE_KEY } }]);
   });
 
   test('no key: no request at all', async () => {

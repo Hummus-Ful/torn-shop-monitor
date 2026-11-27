@@ -18,7 +18,7 @@ Torn Shop Stock Monitor checks Torn's city shop stock every 30 seconds and shows
 
 ## Data use
 
-The script only calls `https://api.torn.com/v2/torn/cityshops` (shop stock), `https://api.torn.com/v2/user/travel` (your status: Okay, flying, abroad, ...) and `https://api.torn.com/v2/user/log?log=4200` (your shop purchases, today only). Nothing is sent anywhere else.
+The script only calls `https://api.torn.com/v2/torn/cityshops` (shop stock), `https://api.torn.com/v2/user/basic` (your status: Okay, flying, abroad, ...) and `https://api.torn.com/v2/user/log?log=4200` (your shop purchases, today only). Nothing is sent anywhere else.
 
 ## Known limits
 

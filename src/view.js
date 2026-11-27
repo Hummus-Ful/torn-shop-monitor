@@ -229,6 +229,9 @@ export function buildStatus({ state, now, leader, travel, platform }) {
   if (st.lastError) rows.push(['Last error', st.lastError.message + ' (' + formatAgo(now - st.lastError.at) + ')']);
   if (away) rows.push(['Your status', away.state + (away.until && away.until > now ? ', ends ' + formatIn(away.until - now) : '')]);
   if (tr.mode === 'unavailable') rows.push(['Travel check', 'Off: ' + tr.reason + '. Alerts also show while flying or abroad.']);
+  else if (tr.failCount > 0 && tr.lastError) {
+    rows.push(['Travel check', 'Failing (' + tr.failCount + ' in a row): ' + tr.lastError.message + '. Checking carries on as if your status were Okay.']);
+  }
   if (Object.prototype.hasOwnProperty.call(PLATFORM_TEXT, platform)) rows.push(['Running in', PLATFORM_TEXT[platform]]);
   return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem), away: !!away };
 }

@@ -30,7 +30,7 @@ let nextReply = null;
 let nextLogReply = null;
 // Fake purchase log, newest first, kept for this browser tab only.
 const buys = JSON.parse(sessionStorage.getItem('preview.buys') || '[]');
-// Fake user status for /v2/user/travel, kept for this browser tab only.
+// Fake user status for /v2/user/basic, kept for this browser tab only.
 const OKAY = { description: 'Okay', details: null, state: 'Okay', color: 'green', until: null };
 let fakeStatus = JSON.parse(sessionStorage.getItem('preview.status') || 'null') || OKAY;
 let calls = 0;
@@ -45,7 +45,7 @@ async function fakeRequest(url, headers) {
   const auth = headers && headers.Authorization ? headers.Authorization.slice(0, 11) + '…' : 'none';
   log('GET ' + url.replace('https://api.torn.com', '') + ' (auth: ' + auth + ')');
   await new Promise((r) => setTimeout(r, 300));
-  if (url.includes('/v2/user/travel')) {
+  if (url.includes('/v2/user/basic')) {
     return { status: 200, text: JSON.stringify({ profile: { id: 1, name: 'Preview', level: 1, gender: 'Enby', status: fakeStatus } }) };
   }
   if (url.includes('/v2/user/log')) {

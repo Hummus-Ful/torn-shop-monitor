@@ -100,6 +100,7 @@ describe('travel tracker', () => {
     assert.equal(other.away().state, 'Traveling');
     assert.equal(await tr.read(), 'okay');
     assert.equal(other.away(), null);
+    assert.equal(tr.get().failCount, 0);
     assert.equal(JSON.parse(storage.getItem(TRAVEL_KEY)).checkedAt, T0);
   });
 
@@ -112,6 +113,7 @@ describe('travel tracker', () => {
     assert.equal(tr.get().lastError.message, 'offline');
     assert.equal(await tr.read(), 'failed');
     assert.equal(tr.get().lastError.message, 'Backend error');
+    assert.equal(tr.get().failCount, 2, 'failed reads in a row are counted');
     assert.equal(tr.canRead(), true);
   });
 

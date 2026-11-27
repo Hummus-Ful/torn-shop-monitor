@@ -1,4 +1,4 @@
-// Travel and status detection from /v2/user/travel (its profile.status).
+// Travel and status detection from /v2/user/basic (its profile.status).
 //
 // Torn only lets you buy from the city shops while your status is "Okay". In any other state
 // (flying, abroad, in hospital, in jail, ...) the leader stops checking shops and reading the
@@ -10,7 +10,7 @@
 // only state, description and until are stored.
 import { classifyError } from './core.js';
 
-export const TRAVEL_URL = 'https://api.torn.com/v2/user/travel';
+export const STATUS_URL = 'https://api.torn.com/v2/user/basic';
 export const TRAVEL_KEY = 'tssm.travel';
 export const STATE_OKAY = 'Okay';
 export const AWAY_MIN_MS = 5 * 60 * 1000;
@@ -20,7 +20,7 @@ const TIMESTAMP_MIN_SEC = 1e9;
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
-// Turns a /v2/user/travel response into { ok: true, status: {state, description, until} }
+// Turns a /v2/user/basic response into { ok: true, status: {state, description, until} }
 // or { ok: false, error: {code, message} } (Torn errors come with HTTP 200).
 export function parseUserStatus(json) {
   if (!json || typeof json !== 'object') return { ok: false, error: { code: null, message: 'Response is not a JSON object' } };
@@ -69,7 +69,8 @@ function readJson(storage, key) {
 }
 
 // Stored state (shared by all tabs):
-//   { mode: 'unavailable' | null, reason, away: null | planAway(...), checkedAt, lastError: {at, message} }
+//   { mode: 'unavailable' | null, reason, away: null | planAway(...), checkedAt, failCount, lastError: {at, message} }
+//   failCount: failed reads in a row, shown in the panel so a broken status check is never silent.
 //   mode 'unavailable': the key can't read the status (code 16); no more reads until reset()
 //   (a new key saved, or Resume), and checking carries on as before, without travel detection.
 //
@@ -105,22 +106,22 @@ export function createTravelTracker({ storage, api, clock }) {
     const t = clock.now();
     if (r.ok) {
       const a = planAway(r.status, t);
-      update({ mode: null, reason: null, away: a, checkedAt: t, lastError: null });
+      update({ mode: null, reason: null, away: a, checkedAt: t, failCount: 0, lastError: null });
       return a ? 'away' : 'okay';
     }
     const code = r.error ? r.error.code : null;
     const lastError = { at: t, message: (r.error && r.error.message) || classifyError(code).reason };
     if (code === 16) {
-      update({ mode: 'unavailable', reason: 'your key\u2019s access level is too low to read your status', away: null, lastError });
+      update({ mode: 'unavailable', reason: 'your key\u2019s access level is too low to read your status', away: null, failCount: 0, lastError });
       return 'unavailable';
     }
-    update({ away: null, lastError });
+    update({ away: null, failCount: (get().failCount || 0) + 1, lastError });
     return 'failed';
   }
 
   // After a new key is saved or Resume is pressed: forget the pause and ask again at the next check.
   function reset() {
-    update({ mode: null, reason: null, away: null });
+    update({ mode: null, reason: null, away: null, failCount: 0 });
   }
 
   return { get, canRead, away, read, reset };

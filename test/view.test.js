@@ -209,6 +209,14 @@ describe('panel sections', () => {
     const s = buildStatus({ state: { status: 'ok' }, now: T0, travel: { mode: 'unavailable', reason } });
     assert.deepEqual(s.rows.find((r) => r[0] === 'Travel check'), ['Travel check', 'Off: ' + reason + '. Alerts also show while flying or abroad.']);
   });
+  test('status: failing status reads are shown, never silent', () => {
+    const travel = { failCount: 3, lastError: { at: T0, message: 'Response has no profile status' } };
+    const s = buildStatus({ state: { status: 'ok' }, now: T0, travel });
+    assert.deepEqual(s.rows.find((r) => r[0] === 'Travel check'), [
+      'Travel check', 'Failing (3 in a row): Response has no profile status. Checking carries on as if your status were Okay.',
+    ]);
+    assert.ok(!buildStatus({ state: { status: 'ok' }, now: T0, travel: { failCount: 0, lastError: null } }).rows.some((r) => r[0] === 'Travel check'));
+  });
   test('status: where the script runs', () => {
     const last = (platform) => buildStatus({ state: {}, now: T0, platform }).rows.at(-1);
     assert.deepEqual(last('pda'), ['Running in', 'Torn PDA']);

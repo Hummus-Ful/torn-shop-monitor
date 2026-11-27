@@ -1,10 +1,10 @@
 // Torn API client for /v2/torn/cityshops, the purchase log (/v2/user/log?log=4200) and the
-// user's status (/v2/user/travel).
+// user's status (/v2/user/basic).
 // It gets its `request(url, headers)` function from the platform layer (or a fake in tests),
 // so it never touches the network by itself. The key goes only in the Authorization header.
 import { parseCityShops, isValidKeyFormat, createLogger } from './core.js';
 import { logUrl, parsePurchaseLog } from './purchases.js';
-import { TRAVEL_URL, parseUserStatus } from './travel.js';
+import { STATUS_URL, parseUserStatus } from './travel.js';
 
 export const CITYSHOPS_URL = 'https://api.torn.com/v2/torn/cityshops';
 
@@ -65,7 +65,7 @@ export function createApiClient({ request, getKey, log }) {
   async function fetchStatus() {
     const key = getKey();
     if (!key) return { ok: false, error: { code: 1, kind: 'no-key', message: 'No API key set' } };
-    const r = await getJson(TRAVEL_URL, key);
+    const r = await getJson(STATUS_URL, key);
     if (!r.ok) return r;
     const parsed = parseUserStatus(r.json);
     if (!parsed.ok) {

@@ -30,7 +30,7 @@ function makeBrowser() {
   world.gm.set('apiKey', FAKE_KEY);
   world.gm.set('watchList', [{ itemId: 1318, shopId: 113, enabled: true, minStock: 1 }]);
   world.request = async (url, headers) => {
-    if (url.includes('/v2/user/travel')) {
+    if (url.includes('/v2/user/basic')) {
       world.statusCalls.push({ at: world.clock.now(), url, headers });
       if (world.statusReply) return world.statusReply();
       return { status: 200, text: JSON.stringify({ profile: { id: 1, name: 'Tester', level: 1, gender: 'Enby', status: world.status } }) };
@@ -234,7 +234,7 @@ describe('travel and status', () => {
     assert.equal(w.statusCalls.length, 3);
     assert.equal(w.calls.length, 3);
     for (const c of w.statusCalls) {
-      assert.equal(c.url, 'https://api.torn.com/v2/user/travel');
+      assert.equal(c.url, 'https://api.torn.com/v2/user/basic');
       assert.deepEqual(c.headers, { Authorization: 'ApiKey ' + FAKE_KEY });
     }
     assert.ok(!w.localStorage.dump().includes('Tester'), 'only the status is stored, not the name');
@@ -361,10 +361,16 @@ describe('travel and status', () => {
     assert.equal(w.statusCalls.length, 1);
     assert.equal(w.calls.length, 1);
     assert.equal(a.ui.sounds, 1);
-    w.statusReply = () => ({ status: 200, text: '{"profile":{}}' }); // unexpected shape
+    // Unexpected shape: what /v2/user/travel returns (the 1.2 first build called it by mistake).
+    w.statusReply = () => ({ status: 200, text: JSON.stringify({ travel: { destination: 'Mexico', method: 'standard', departed_at: 1, arrival_at: 2, time_left: 900 } }) });
     await w.clock.advance(30000);
     assert.equal(w.statusCalls.length, 2);
     assert.equal(w.calls.length, 2);
+    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'Travel check')[1],
+      'Failing (2 in a row): Response has no profile status. Checking carries on as if your status were Okay.');
+    w.statusReply = null;
+    await w.clock.advance(30000);
+    assert.ok(!a.ui.last().status.rows.some((r) => r[0] === 'Travel check'), 'gone after a good read');
   });
 
   test('code 16 on the status: travel check off, stock checks go on, Resume tries again', async () => {
