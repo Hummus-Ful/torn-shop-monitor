@@ -298,7 +298,7 @@ export function renderWatchList(groups) {
   if (groups.length === 0) return '<p class="tssm-muted">No items match.</p>';
   let html = '';
   for (const g of groups) {
-    html += '<section class="tssm-group"><h4>' + esc(g.title) + ' <span class="tssm-muted">(' + g.rows.length + ')</span></h4><ul>';
+    html += '<section class="tssm-group"><h4>' + esc(g.title) + ' <span class="tssm-muted">(' + g.rows.length + ')</span></h4><ul class="tssm-tiles">';
     for (const r of g.rows) {
       const where = g.id === 'watching' ? ' <span class="tssm-muted">' + esc(r.shopName) + '</span>' : '';
       const stock = r.stock === null ? '' : formatNumber(r.stock) + ' in stock \u00b7 ';
@@ -406,22 +406,23 @@ export function clampPosition(pos, viewport, size = FAB_SIZE) {
 }
 
 // ---------------------------------------------------------------------------
+// Mint Sprint palette: the panel is dark teal in both Torn light and dark mode. Lime is for fills
+// only; text on lime is teal, and OK text is lime on teal.
 // Styles. Everything is scoped under #tssm-root with tssm- class names, except the few rules
 // for our row in Torn's sidebar, scoped under its own .tssm-nav class (src/sidebar.js).
 
 export const STYLES = `
-#tssm-root { --tssm-bg: #ffffff; --tssm-fg: #222222; --tssm-muted: #666666; --tssm-line: #d0d0d0;
-  --tssm-accent: #2f7d32; --tssm-accent-fg: #ffffff; --tssm-warn: #b3261e; --tssm-btn: #eeeeee;
+#tssm-root { --tssm-bg: #0e4d4a; --tssm-fg: #e9fff7; --tssm-muted: #a8e6d6; --tssm-line: #17645f;
+  --tssm-accent: #c6f432; --tssm-accent-fg: #0e4d4a; --tssm-ok: #c6f432; --tssm-warn: #ffb4ac;
+  --tssm-btn: #17645f; --tssm-card: #17645f;
   font: 14px/1.4 Arial, Helvetica, sans-serif; color: var(--tssm-fg); }
-body.dark-mode #tssm-root { --tssm-bg: #2b2b2b; --tssm-fg: #e6e6e6; --tssm-muted: #a8a8a8; --tssm-line: #444444;
-  --tssm-accent: #5fae63; --tssm-accent-fg: #111111; --tssm-warn: #ff8a80; --tssm-btn: #3a3a3a; }
 #tssm-root * { box-sizing: border-box; }
 #tssm-root .tssm-fab { position: fixed; right: 8px; top: 40%; z-index: 2147483002; width: 48px; height: 48px; border-radius: 50%;
   border: 1px solid var(--tssm-line); background: var(--tssm-bg); color: var(--tssm-fg); font-weight: bold;
   box-shadow: 0 2px 6px rgba(0,0,0,.3); cursor: pointer; touch-action: none; user-select: none; padding: 0; }
 #tssm-root .tssm-fab.tssm-has-alert { background: var(--tssm-accent); color: var(--tssm-accent-fg); }
 #tssm-root .tssm-panel, #tssm-root .tssm-popup { position: fixed; z-index: 2147483001; background: var(--tssm-bg);
-  color: var(--tssm-fg); border: 1px solid var(--tssm-line); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+  color: var(--tssm-fg); border: 1px solid var(--tssm-line); border-radius: 20px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
 #tssm-root .tssm-panel { top: 60px; right: 64px; width: 420px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px; }
 #tssm-root .tssm-popup { top: 60px; right: 64px; width: 360px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px; }
 #tssm-root.tssm-panel-open .tssm-popup { right: 500px; }
@@ -434,11 +435,12 @@ body.dark-mode #tssm-root { --tssm-bg: #2b2b2b; --tssm-fg: #e6e6e6; --tssm-muted
 #tssm-root .tssm-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 #tssm-root .tssm-btn { min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid var(--tssm-line); border-radius: 6px;
   background: var(--tssm-btn); color: var(--tssm-fg); font: inherit; cursor: pointer; text-decoration: none;
-  display: inline-flex; align-items: center; justify-content: center; }
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; }
 #tssm-root .tssm-primary { background: var(--tssm-accent); color: var(--tssm-accent-fg); border-color: var(--tssm-accent); font-weight: bold; }
+#tssm-root .tssm-header-pill { min-height: 36px; border-radius: 999px; border: 1px solid var(--tssm-accent); background: transparent; color: var(--tssm-accent); font: inherit; font-weight: bold; padding: 0 12px; cursor: pointer; }
 #tssm-root .tssm-icon { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--tssm-fg); font-size: 22px; cursor: pointer; }
 #tssm-root input[type=number], #tssm-root input[type=password], #tssm-root input[type=search] { min-height: 44px; padding: 0 8px; font: inherit;
-  color: var(--tssm-fg); background: var(--tssm-bg); border: 1px solid var(--tssm-line); border-radius: 6px; }
+  color: var(--tssm-fg); background: var(--tssm-bg); border: 1px solid var(--tssm-line); border-radius: 10px; }
 #tssm-root input[type=number] { width: 90px; }
 #tssm-root input[type=search], #tssm-root .tssm-key-input { flex: 1 1 160px; width: 100%; }
 #tssm-root input[type=checkbox] { width: 20px; height: 20px; margin: 0 8px 0 0; flex: none; }
@@ -450,20 +452,28 @@ body.dark-mode #tssm-root { --tssm-bg: #2b2b2b; --tssm-fg: #e6e6e6; --tssm-muted
 #tssm-root .tssm-group ul { list-style: none; margin: 0; padding: 0; }
 #tssm-root .tssm-item { border-bottom: 1px solid var(--tssm-line); padding: 4px 0; }
 #tssm-root .tssm-meta { display: block; margin-left: 28px; color: var(--tssm-muted); font-size: 13px; }
-#tssm-root .tssm-st-in .tssm-meta { color: var(--tssm-accent); }
+#tssm-root .tssm-st-in .tssm-meta { color: var(--tssm-ok); }
 #tssm-root .tssm-min { display: inline-flex; align-items: center; gap: 6px; margin: 4px 6px 0 28px; }
 #tssm-root .tssm-list { max-height: 50vh; overflow-y: auto; }
 #tssm-root .tssm-muted { color: var(--tssm-muted); font-size: 13px; }
 #tssm-root .tssm-buys { margin: 6px 0; padding-left: 20px; }
 #tssm-root .tssm-warn { color: var(--tssm-warn); }
-#tssm-root .tssm-ok { color: var(--tssm-accent); }
+#tssm-root .tssm-ok { color: var(--tssm-ok); }
+#tssm-root .tssm-tiles { list-style: none; margin: 6px 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#tssm-root .tssm-tiles .tssm-item { border: 0; border-radius: 18px; background: var(--tssm-card); padding: 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+#tssm-root .tssm-tiles .tssm-item.tssm-st-in:has(input:checked) { background: var(--tssm-accent); color: var(--tssm-accent-fg); }
+#tssm-root .tssm-tiles .tssm-item.tssm-st-in:has(input:checked) .tssm-meta { color: var(--tssm-accent-fg); }
+#tssm-root .tssm-tiles .tssm-meta, #tssm-root .tssm-tiles .tssm-min { margin-left: 0; }
+#tssm-root .tssm-tiles .tssm-check { min-height: 44px; }
+#tssm-root .tssm-tiles .tssm-name { font-weight: bold; }
+#tssm-root details.tssm-watch > summary { background: var(--tssm-accent); color: var(--tssm-accent-fg); border-radius: 14px; padding: 0 12px; margin: 6px 0; }
 #tssm-root .tssm-big { font-size: 16px; margin: 4px 0; }
 #tssm-root .tssm-alert-row { border-top: 1px solid var(--tssm-line); padding: 8px 0; }
 #tssm-root .tssm-alert-grid { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 6px 0; }
 #tssm-root .tssm-alert-grid dd { text-align: right; font-weight: bold; }
-.tssm-nav .tssm-nav-badge { display: inline-block; margin-left: 6px; padding: 0 5px; min-width: 16px; border-radius: 8px;
-  font: bold 11px/16px Arial, Helvetica, sans-serif; text-align: center; color: #ffffff; background: #2f7d32; vertical-align: middle; }
-.tssm-nav .tssm-nav-badge.tssm-nav-stopped { background: #b3261e; }
+.tssm-nav .tssm-nav-badge { display: inline-block; margin-left: 6px; padding: 0 5px; min-width: 16px; border-radius: 999px;
+  font: bold 11px/16px Arial, Helvetica, sans-serif; text-align: center; color: #0e4d4a; background: #c6f432; vertical-align: middle; }
+.tssm-nav .tssm-nav-badge.tssm-nav-stopped { color: #ffffff; background: #b3261e; }
 .tssm-nav .tssm-nav-badge[hidden] { display: none !important; }
 .tssm-nav .tssm-nav-icon { width: 16px; height: 16px; }
 @media (max-width: 600px) {

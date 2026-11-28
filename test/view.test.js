@@ -316,9 +316,19 @@ describe('styles', () => {
       }
     }
   });
-  test('mobile layout under 600 px, 44 px touch targets, dark mode', () => {
+  test('mobile layout under 600 px, 44 px touch targets', () => {
     assert.ok(STYLES.includes('@media (max-width: 600px)'));
     assert.ok(STYLES.includes('min-height: 44px'));
-    assert.ok(STYLES.includes('body.dark-mode #tssm-root'));
+  });
+  test('Mint Sprint palette, dark in both Torn modes (no dark-mode override)', () => {
+    assert.ok(STYLES.includes('--tssm-bg: #0e4d4a'));
+    assert.ok(STYLES.includes('--tssm-accent: #c6f432'));
+    assert.ok(!STYLES.includes('body.dark-mode'));
+    assert.ok(!STYLES.includes('#2f7d32'));
+  });
+  test('watch list items are laid out as a two-column tile grid', () => {
+    assert.ok(STYLES.includes('grid-template-columns: repeat(2, minmax(0, 1fr))'));
+    const html = renderWatchList([{ id: 'shop-1', title: 'Shop', shopId: 1, rows: [{ key: '1:2', name: 'X', shopName: 'Shop', price: 1, stock: 1, watched: false, enabled: false, minStock: 1, status: { code: 'in', label: 'in stock' } }] }]);
+    assert.ok(html.includes('<ul class="tssm-tiles">'));
   });
 });

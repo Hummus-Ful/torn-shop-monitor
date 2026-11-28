@@ -15,7 +15,7 @@ export const SHELL =
   '<div class="tssm-panel-head"><h3>Shop Monitor</h3>' +
   '<button type="button" class="tssm-icon" data-action="close-panel" aria-label="Close">\u00d7</button></div>' +
   '<details open><summary>Status</summary><div data-part="status"></div></details>' +
-  '<details><summary>Watch list</summary>' +
+  '<details class="tssm-watch"><summary>Watch list</summary>' +
   '<input type="search" class="tssm-search" placeholder="Search items or shops" aria-label="Search items">' +
   '<div class="tssm-list" data-part="list"></div></details>' +
   '<details open><summary>Today</summary><div data-part="today"></div></details>' +

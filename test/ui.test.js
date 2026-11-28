@@ -12,7 +12,7 @@ function sectionTag(title) {
 
 describe('panel shell', () => {
   test('the Watch list section starts collapsed', () => {
-    assert.equal(sectionTag('Watch list'), '<details>');
+    assert.equal(sectionTag('Watch list'), '<details class="tssm-watch">');
   });
 
   test('the other sections keep their defaults', () => {
