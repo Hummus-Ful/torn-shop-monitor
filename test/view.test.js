@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   esc, formatNumber, formatMoney, formatAgo, formatIn, updateWatchList, parseBoughtInput, parseWholeNumber,
   searchTokens, itemStatus, buildWatchGroups, buildAlertRows, buildStatus, buildToday,
-  renderStatus, renderWatchList, renderToday, renderOptions, renderKey, renderPopup, clampPosition, STYLES,
+  renderStatus, renderTravelPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup, clampPosition, STYLES,
 } from '../src/view.js';
 import { ITEMS, CITY_MAP_URL } from '../src/catalog.js';
 
@@ -320,11 +320,30 @@ describe('styles', () => {
     assert.ok(STYLES.includes('@media (max-width: 600px)'));
     assert.ok(STYLES.includes('min-height: 44px'));
   });
-  test('Mint Sprint palette, dark in both Torn modes (no dark-mode override)', () => {
-    assert.ok(STYLES.includes('--tssm-bg: #0e4d4a'));
-    assert.ok(STYLES.includes('--tssm-accent: #c6f432'));
+  test('Midnight Cyan palette, dark in both Torn modes (no dark-mode override)', () => {
+    assert.ok(STYLES.includes('--tssm-bg: #17243a'));
+    assert.ok(STYLES.includes('--tssm-accent: #5fe3ff'));
     assert.ok(!STYLES.includes('body.dark-mode'));
     assert.ok(!STYLES.includes('#2f7d32'));
+    assert.ok(!STYLES.includes('#c6f432'));
+  });
+  test('panel is centred over a blurred backdrop', () => {
+    assert.ok(STYLES.includes('backdrop-filter: blur(6px)'));
+    assert.ok(STYLES.includes('transform: translate(-50%, -50%)'));
+    assert.ok(STYLES.includes('transform: none'));
+  });
+  test('panel has a fixed size so it stays put; only the section area scrolls', () => {
+    assert.ok(STYLES.includes('width: min(960px, calc(100vw - 32px)); height: min(600px, calc(100vh - 32px)); overflow: hidden;'));
+    assert.ok(STYLES.includes('#tssm-root .tssm-main { flex: 1; min-width: 0; overflow-y: auto;'));
+  });
+  test('travel pill: Okay, the away state, or Unknown', () => {
+    const okay = buildStatus({ state: { status: 'ok' }, now: 0, leader: true, travel: { mode: 'status', away: null } });
+    assert.equal(renderTravelPill(okay), '<span class="tssm-pill tssm-pill-ok">Okay</span>');
+    const away = buildStatus({ state: { status: 'away' }, now: 0, leader: true, travel: { mode: 'status', away: { state: 'Traveling', description: 'Traveling to Mexico' } } });
+    assert.equal(renderTravelPill(away), '<span class="tssm-pill tssm-pill-away">Traveling</span>');
+    const off = buildStatus({ state: { status: 'ok' }, now: 0, leader: true, travel: { mode: 'unavailable', reason: 'x' } });
+    assert.equal(renderTravelPill(off), '<span class="tssm-pill tssm-pill-unknown">Unknown</span>');
+    assert.equal(renderTravelPill(null), '<span class="tssm-pill tssm-pill-unknown">Unknown</span>');
   });
   test('watch list items are laid out as a two-column tile grid', () => {
     assert.ok(STYLES.includes('grid-template-columns: repeat(2, minmax(0, 1fr))'));
