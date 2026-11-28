@@ -1,401 +1,264 @@
-# Torn Shop Stock Monitor
+<a id="readme-top"></a>
 
-A userscript that checks Torn's city shop stock every 30 seconds and alerts you when a watched
-item is back in stock, with a link to the shop. It **only alerts**: it never buys, clicks or fills
-anything in. See [PLAN.md](PLAN.md) for the full design.
+<div align="center">
 
-## Status
+<h1>Torn Shop Stock Monitor</h1>
 
-| Milestone | State |
-| --- | --- |
-| 1. Project setup | Done |
-| 2. Catalog and core logic | Done, tested |
-| 3. Platform layer and API client | Done, tested |
-| 4. Leader tab and polling | Done, tested |
-| 5. UI (panel, popup, sound, notification) | Done, tested; checked in the dev preview |
-| 6. Build script (one `.user.js`) | Done, tested; built file checked in a browser with fake GM functions |
-| 7. Desktop live check | Done: Chrome + Tampermonkey with a real key (key check, one leader across two tabs, handover, real alert, shop link, snooze and dismiss) |
-| 8. Purchase tracking | Built, tested; checked in the dev preview. Live check done: the log needs a **Full Access** key, and `from` filters by time |
-| 9. Mobile check, release 1.0 | Built, tested: PDA notifications off, catch-up when a page comes back, "Running in" status row, version 1.0.0, Greasy Fork header. Torn PDA (Android) check passed (all 11 steps, 2026-11-27, with v1.0.0-rc.2 from Greasy Fork), so `PDA_httpGet` sends the `Authorization` header. Released as v1.0.0 |
-| 1.1 Sidebar entry | Done: built, tested, checked in the dev preview. Live check passed (2026-11-28, v1.1.0-rc.2 from Greasy Fork) on desktop (Tampermonkey) and Torn PDA: row at the end of the Areas list, opens the panel, badge, dark mode, works next to TornTools and T.E.S. Released as v1.1.0 |
-| 1.2 Travel detection, panel redesign | Built, tested; checked in the dev preview. Status from `/v2/user/basic` before each check; not "Okay" pauses checking. Panel in the Midnight Cyan design (Design A): header with a travel status pill, side nav with one section at a time, fixed size in the middle of the screen (full screen on phones). Live check started 2026-11-28 (desktop, Tampermonkey, local build): status shows **Traveling** during a real flight (step 3); the rest of the travel check is still open. Released as v1.2.0 (2026-11-28, without a release candidate); the new panel is not yet checked on live Torn |
+<p>
+  A userscript for <a href="https://www.torn.com">Torn City</a> that watches the city shops and
+  tells you the moment an item you want is back in stock.
+  <br />
+  <strong>It only alerts. It never buys, clicks or fills in anything for you.</strong>
+  <br />
+  <br />
+  <a href="https://greasyfork.org/en/scripts/607810-torn-shop-stock-monitor"><strong>Install from Greasy Fork</strong></a>
+  &middot;
+  <a href="https://github.com/Hummus-Ful/torn-shop-monitor/issues">Report a bug</a>
+  &middot;
+  <a href="https://github.com/Hummus-Ful/torn-shop-monitor/issues">Request a feature</a>
+</p>
 
-## Install
+[![Version][version-shield]][releases-url]
+[![License: MIT][license-shield]][license-url]
+[![Greasy Fork][greasyfork-shield]][greasyfork-url]
 
-Build the script first (Node.js 22 or later, no packages):
+</div>
 
-```powershell
-npm run build
-```
+<details>
+  <summary>Table of contents</summary>
+  <ol>
+    <li><a href="#about-the-project">About the project</a>
+      <ul>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#your-api-key-and-privacy">Your API key and privacy</a></li>
+        <li><a href="#built-with">Built with</a></li>
+      </ul>
+    </li>
+    <li><a href="#getting-started">Getting started</a>
+      <ul>
+        <li><a href="#prerequisites">Prerequisites</a></li>
+        <li><a href="#install-in-a-desktop-browser">Install in a desktop browser</a></li>
+        <li><a href="#install-in-torn-pda">Install in Torn PDA</a></li>
+        <li><a href="#updating">Updating</a></li>
+      </ul>
+    </li>
+    <li><a href="#usage">Usage</a></li>
+    <li><a href="#known-limits">Known limits</a></li>
+    <li><a href="#contributing">Contributing</a></li>
+    <li><a href="#license">License</a></li>
+    <li><a href="#contact">Contact</a></li>
+    <li><a href="#acknowledgments">Acknowledgments</a></li>
+  </ol>
+</details>
 
-This writes `dist/torn-shop-monitor.user.js` (not committed; `dist/` is in `.gitignore`).
-The desktop steps were confirmed on real Torn in milestone 7 (Chrome + Tampermonkey). The Torn PDA steps were confirmed in milestone 9 (Torn PDA on Android, installed from Greasy Fork).
+## About the project
 
-**Tampermonkey or Violentmonkey (desktop, Android)**
+City shop items sell out fast and restock at random. Instead of refreshing shop pages, Torn Shop
+Stock Monitor checks the stock of every city shop through the Torn API every 30 seconds and pops
+up an alert, with a button that takes you straight to the shop, as soon as a watched item is in
+stock again. Buying stays manual, in line with Torn's rules.
 
-1. Open the userscript manager's dashboard and create a new script (the **+** tab).
-2. Replace everything in the editor with the contents of `dist/torn-shop-monitor.user.js`, then save.
-3. Open any torn.com page. A **Shop Monitor** row appears at the end of Torn's Areas menu
-   (in the mobile menu on phones). On a page without Torn's sidebar, a round **Shop** button
-   appears on the right instead.
-4. On the first check, the manager asks to allow requests to `api.torn.com`. Choose
-   **Always allow domain** (only this domain; the script's `@connect` allows nothing else).
-5. Open the panel, paste a key into **API key** and press **Save**. Use a dedicated key named
-   "Shop Monitor" at the lowest level that works. The key is checked with one call before it is saved.
-   Counting today's purchases from the activity log needs a **Full Access** key (confirmed in the
-   live check). With a lower level, stock alerts still work and the count is kept by hand; the
-   Today section says so in red.
-6. Tick the items to watch.
+<p align="center">
+  <img src="docs/images/alert-popup.png" alt="Alert popup: Hammer in stock at Big Al's Gun Shop, with stock, price, how many you can buy, total cost and a Go to shop button" width="380" />
+</p>
 
-**Torn PDA**
+### Features
 
-1. In Torn PDA, open Settings > Userscripts and add a new script.
-2. Paste the contents of `dist/torn-shop-monitor.user.js`. PDA fills in your PDA API key at run
-   time; the script does not store it.
-3. Open any torn.com page in PDA. The panel's Status section says **Running in: Torn PDA**, and
-   the API key section shows the PDA key masked. Purchase counting needs PDA's key to be Full
-   Access; with a lower level the count is kept by hand.
-4. There is no system notification option in PDA (see Decisions); alerts show in the page with
-   the optional beep.
+- **Watch list.** Pick items from a built-in list of every city shop item (search by item or
+  shop), with an optional minimum stock per item.
+- **Restock alerts.** When a watched item goes from sold out to in stock, a popup shows the stock,
+  the price, how many you can still buy today, the total cost and a **Go to shop** button.
+- **Snooze or dismiss.** Snooze an item for 10 minutes, or dismiss it for the day (quiet until
+  00:00 TCT).
+- **Daily purchase counter.** Counts today's city shop purchases (100 a day across all shops)
+  from your activity log, or by hand. At 100 of 100 checking pauses until 00:00 TCT.
+- **Travel aware.** While you are flying, abroad, in hospital or in jail, checking pauses and
+  makes no API calls until you are back.
+- **Sound, notifications and title flash.** Optional beep and (on desktop) system notification.
+- **Light on the API.** Only one Torn tab checks, however many you have open: about 4-5 calls a
+  minute in total, none while you are away.
+- **Fits into Torn.** A **Shop Monitor** row in Torn's Areas menu (desktop and mobile) opens the
+  panel and shows a badge when an alert is open. Works in light and dark mode, and next to
+  TornTools and T.E.S.
 
-To update, build again and replace the script's contents. Settings, the watch list and the key
-stay in the userscript manager's storage (in Torn PDA: the WebView's `localStorage`).
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-**Greasy Fork (public release)**
+### Your API key and privacy
 
-The built file is ready for Greasy Fork as it is: readable code, `@license MIT`, `@author`, and
-one `@connect` (api.torn.com). Greasy Fork adds its own update URL, so the header has no
-`@downloadURL`/`@updateURL`.
+- The key is stored only in your userscript manager's storage (in Torn PDA, PDA supplies its own
+  key; the script does not store it).
+- It is sent only to `api.torn.com`, in the `Authorization` header, never in a URL, and never
+  shared between tabs.
+- The script calls only three Torn API endpoints: `/v2/torn/cityshops` (shop stock),
+  `/v2/user/basic` (your status: Okay, flying, abroad, ...) and `/v2/user/log?log=4200` (today's
+  shop purchases). Nothing is sent anywhere else.
 
-Releases are built on GitHub (repo `Hummus-Ful/torn-shop-monitor`): pushing a tag such as
-`v1.0.1` runs [.github/workflows/release.yml](.github/workflows/release.yml), which runs the
-tests, builds the script and attaches `torn-shop-monitor.user.js` to a GitHub Release (tags with
-a `-`, like `v1.0.0-rc.1`, become pre-releases). Greasy Fork imports the script from the release
-URL, for example
-`https://github.com/Hummus-Ful/torn-shop-monitor/releases/download/v1.0.0-rc.2/torn-shop-monitor.user.js`.
-For a new version: raise `version` in `package.json`, commit, tag, push the tag, then on Greasy
-Fork use **Update** with the new release URL (or set up sync to
-`.../releases/latest/download/torn-shop-monitor.user.js`, which skips pre-releases).
+### Built with
 
-The repo went public with a fresh history (one commit for milestones 1-8, one for milestone 9),
-because the old history held the un-anonymised purchase log fixture. The old history is kept
-only in local branches `backup/private-main` and `backup/private-milestone-9`; never push them. Keep `@name` and `@namespace` unchanged: userscript managers
-identify a script by them, and changing either installs a second copy next to the old one.
+- Plain JavaScript, no libraries or packages.
+- Runs in [Tampermonkey](https://www.tampermonkey.net/),
+  [Violentmonkey](https://violentmonkey.github.io/) or
+  [Torn PDA](https://github.com/Manuito83/torn-pda).
 
-## Mobile check (milestone 9)
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-On Torn PDA for Android, with the 1.0.0 build. Each step is a yes or no; note anything odd.
+## Getting started
 
-1. Install as above. The **Shop Monitor** row appears at the end of the mobile menu's areas.
-2. Status shows **Running in: Torn PDA**; API key shows the PDA key masked, with no warning.
-3. Tick one item and wait 30 s. Status is **OK** and Last check updates. This proves Torn PDA
-   sends the `Authorization` header (`PDA_httpGet(url, headers)`). If instead it says **API key
-   rejected**, PDA ignored the header: stop here and report it (the key would otherwise have to go
-   in the URL, which the script avoids).
-4. Open Torn's menu and tap **Shop Monitor**: the panel opens. (Before 1.1: drag the Shop button.)
-5. The panel opens full screen; text is readable and buttons are easy to tap.
-6. Watch an item that restocks often (or set Min stock low on one in stock and reload, with
-   "alert for items already in stock" on). The popup shows at the bottom: stock, price, can buy,
-   cost; **Go to <shop>** opens the right shop page.
-7. Tap **Test sound** once, then wait for an alert: the beep plays.
-8. **Snooze 10 min** and **Dismiss for the day** close the row; dismissed items stay quiet until
-   00:00 TCT, even if they sell out and come back.
-9. Switch to another app for a minute, then back to PDA. Last check updates within a few seconds
-   (the catch-up on return), not after a long wait.
-10. With a Full Access PDA key: buy one cheap item, then within 2 min Today shows it. With a lower
-    level: Today says in red that a Full Access key is needed, and alerts still work.
-11. Open a second PDA tab on Torn: only one tab checks (Status: "This tab checks" yes in one,
-    no in the other), and "API calls, last 60 s" stays at about 2-3 (4-5 since 1.2).
+### Prerequisites
 
-All 11 steps passed on 2026-11-27 (v1.0.0-rc.2, installed from Greasy Fork as an unlisted script).
-For a new release: merge, tag `vX.Y.Z`, and update Greasy Fork if
-wanted.
+- A Torn account.
+- On desktop: a browser with **Tampermonkey** or **Violentmonkey** installed.
+- On a phone: **Torn PDA** (Tampermonkey or Violentmonkey in a mobile browser such as Firefox
+  for Android also work).
+- A Torn API key (desktop only; Torn PDA uses its own). Create one under
+  [Settings > API Keys](https://www.torn.com/preferences.php#tab=api) and name it
+  "Shop Monitor":
+  - **Public** is enough for stock alerts and travel detection.
+  - **Full Access** is needed to count today's purchases from the activity log. With a lower
+    level, alerts still work and you keep the count by hand.
 
-## Travel check (1.2)
+### Install in a desktop browser
 
-With the 1.2.0 build and a real key (Public is enough), on desktop or Torn PDA. Keep the panel
-open on the Status section. A trip to Mexico is the shortest. Each step is a yes or no.
+1. Open the [Greasy Fork page](https://greasyfork.org/en/scripts/607810-torn-shop-stock-monitor)
+   and click **Install this script**, then confirm in Tampermonkey or Violentmonkey.
+2. Open any torn.com page. A **Shop Monitor** row appears at the end of Torn's **Areas** menu.
+   (On a page without Torn's sidebar, a round **Shop** button appears on the right instead.)
 
-1. In Torn (status Okay): Status is **OK**, there is no "Your status" or "Travel check" row, and
-   "API calls, last 60 s" is about 4 (status + stock every 30 s, plus the log every 2 min).
-2. Optional: have an alert open (an item in stock), then take off. The popup closes.
-3. Take off. Within 30 s Status says **Not checking: Traveling to Mexico (shops need status
-   Okay)**, "Your status" says **Traveling, ends in N min**, and **Next check** matches Torn's own
-   landing time. This confirms `status.until` is the landing time in Unix seconds.
-4. A minute later, "API calls, last 60 s" is **0**: no calls during the flight.
-5. After landing abroad (within a few seconds of the landing time): Status shows Torn's
-   description (for example **In Mexico**), "Your status" says **Abroad**, and Next check is at
-   most 5 min away. About one call every 5 minutes.
-6. Press **I'm back: check now** while abroad: one status call, and the pause carries on.
-7. With a second Torn tab open: both show the same pause; only one says "This tab checks: yes".
-8. Fly back. "Your status" says **Traveling** with the return time; no calls during the flight.
-9. Back in Torn: within about 30 s of landing, Status is **OK**, stock checks run again, and an
-   item that is in stock (and wasn't dismissed) alerts.
-10. Optional: in hospital or jail, the same pause shows with Torn's description and release time.
+   <img src="docs/images/sidebar-row.png" alt="Torn's Areas menu with the Shop Monitor row at the end" width="200" />
 
-## Development
+3. On the first check, the userscript manager asks to allow requests to `api.torn.com`. Choose
+   **Always allow domain**. The script is not allowed to contact any other site.
+4. Open the panel, paste your key into **API key** and press **Save**. The key is checked with
+   one call before it is saved.
+5. Tick the items you want to watch.
 
-Needs Node.js 22 or later (for `node --test` with a glob). No packages to install.
+### Install in Torn PDA
 
-```powershell
-npm test
-```
+1. In Torn PDA, install the script from the
+   [Greasy Fork page](https://greasyfork.org/en/scripts/607810-torn-shop-stock-monitor). It then
+   shows under **Settings > Userscripts**.
+2. Open any torn.com page in PDA, open Torn's menu and tap **Shop Monitor** (at the end of the
+   areas list).
+3. The panel's Status section says **Running in: Torn PDA**, and the API key section shows your
+   PDA key masked. Nothing to paste. Purchase counting needs PDA's key to be Full Access.
+4. Tick the items you want to watch.
 
-```powershell
-npm run build
-```
+Torn PDA has no system notifications, so alerts show in the page, with the optional beep.
 
-```powershell
-npm run gen:catalog
-```
+### Updating
 
-`npm run build` runs [build.mjs](build.mjs), a small bundler with no packages: each `src/` file
-gets its own function scope and imports become lookups on the module they come from, so files
-can keep private helpers with the same name. It takes the version from `package.json` into the
-`@version` header line and stops the build if the output isn't ASCII-only, doesn't contain the
-Torn PDA key placeholder exactly once, or doesn't parse. To release a new version, raise
-`version` in `package.json` and build.
+Greasy Fork updates the script through your userscript manager. Your settings, watch list and key
+are kept. In Torn PDA, update the script from its Userscripts settings.
 
-`npm test` runs every `test/**/*.test.js` file with Node's built-in `node:test`.
-`npm run gen:catalog` rebuilds the generated block of `src/catalog.js` from
-`test/fixtures/cityshops.json` (local files only).
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-### Dev preview (no Torn calls)
+## Usage
 
-```powershell
-node scripts/serve.mjs
-```
+**Open the panel** with the **Shop Monitor** row in Torn's Areas menu (or the mobile menu). The
+side menu has five sections: **Status**, **Watch list**, **Today**, **Options** and **API key**.
+The header shows your **Travel status** (Okay, Traveling, ...). On phones the panel is full
+screen.
 
-Then open http://127.0.0.1:5178/dev/preview.html. The page runs the real script on a fake Torn
-page with a fake API that answers from the fixture. Buttons on the page restock or sell out
-Glue, simulate errors (key rejected, rate limit, network), add fake shop buys to a fake activity
-log, make the next log reply "access level too low" (code 16), set the fake status (Okay, flying,
-abroad, hospital) and switch dark mode. A fake Torn
-sidebar (same class-name patterns as torn.com, made-up hashes) shows the **Shop Monitor** row;
-**Redraw sidebar** replaces it like a React re-render, **Remove sidebar** shows the fallback
-button, and under 600 px a **Menu (mobile)** button opens the fake mobile menu. The server only
-listens on 127.0.0.1 and only serves `dev/`, `dist/`, `src/` and `test/`.
+**Watch list.** Search for an item or a shop and tick the items you want; they move to
+**Watching** at the top. Each one shows its stock, price and state. Set a **Min stock** to ignore
+small restocks: stock below it counts as sold out. **Remove** stops watching an item.
 
-http://127.0.0.1:5178/dev/userscript.html loads the **built** file instead, with fake `GM_*`
-functions in place of Tampermonkey (run `npm run build` first). Both preview pages share the
-browser storage of 127.0.0.1:5178, so a "key rejected" stop in one shows in the other; use
-**Reset** on the page to start clean.
+<p align="center">
+  <img src="docs/images/watch-list.png" alt="Watch list section: search box, two watched items with Min stock, and the Big Al's Gun Shop items below" width="700" />
+</p>
 
-If a source file ever gets a non-ASCII character, fix it with:
+**When an alert pops up** (at the bottom of the page, in every open Torn tab), it shows the stock,
+price, how many you can buy now, the total cost and your allowance left:
 
-```powershell
-node scripts/ascii-escape.mjs src/core.js src/view.js
-```
+- **Go to &lt;shop&gt;** opens that shop's page.
+- **Snooze 10 min** silences that item for 10 minutes; it alerts again if it is still in stock.
+- **Dismiss for the day** (or the popup's &times;) mutes it until 00:00 TCT, even if it sells
+  out and comes back.
 
-### Layout
+**Status** shows whether checking runs, the last and next check, whether this tab is the one
+checking, the API calls in the last 60 seconds and what the script is running in. When you travel
+or are in hospital or jail, it says why checking is paused and when it will look again;
+**I'm back: check now** asks at once. If checking stopped (for example after an error),
+**Resume checking** starts it again.
 
-```
-src/header.js       userscript header (@match, @grant, @connect)
-src/catalog.js      hardcoded shops and items (generated block + hand-written parts)
-src/core.js         pure logic: parsing, catalog merge, alert decisions, amounts, Torn day, errors
-src/platform.js     Torn PDA vs Tampermonkey: requests, storage, key
-src/api.js          cityshops, purchase log and status client, key test
-src/purchases.js    purchase log: URL, parsing, today's count, the 2-minute tracker
-src/travel.js       status (/v2/user/basic): parsing, pause planning, the shared tracker
-src/leader.js       leader-tab lock, shared state, polling loop
-src/view.js         pure view logic: panel/popup data, HTML strings, styles (tested in Node)
-src/sidebar.js      "Shop Monitor" row in Torn's sidebar menu (desktop and mobile), badge, watcher
-src/ui.js           DOM layer: sidebar row, fallback floating button, panel, popup, sound, title flash
-src/main.js         createApp() wiring (tested with a fake UI) and boot() for the browser
-scripts/gen-catalog.mjs   catalog generator
-scripts/ascii-escape.mjs  rewrites non-ASCII characters as \u escapes
-scripts/serve.mjs   local server for the dev preview
-dev/                dev preview page with a fake API
-test/*.test.js      tests; test/fixtures/cityshops.json is a real /v2/torn/cityshops response
-                    and test/fixtures/userlog.json a real /v2/user/log?log=4200 response
-                    (anonymised: entry IDs and times of day replaced)
-test/support/       network guard, fakes (storage, clock), fixture helpers
-```
+<p align="center">
+  <img src="docs/images/status.png" alt="Status section: status OK, last check 5 s ago, next check in 25 s, this tab checks yes, 4 API calls in the last 60 s, running in a userscript manager" width="700" />
+</p>
 
-Source files are ES modules so Node can test them directly. The build script (milestone 6)
-joins them into one file and removes the `import`/`export` lines.
+**Today** shows how many items you bought today, of 100. With a Full Access key it is read from
+your activity log every 2 minutes (including buys on another device); otherwise use **&minus;**,
+**+** or **Set** to keep the count yourself. At 100 of 100, checking pauses until 00:00 TCT and
+starts again by itself.
 
-## Decisions
+**Options:**
 
-- **Tests never touch the network.** Every test file first imports `test/support/no-network.js`,
-  which makes `fetch`, `http`, `https`, `net`, `tls` and `dns.lookup` throw. The API client and
-  the poller get a fake request function. Keys in tests are made up (`TestKey000000001`).
-- **The key goes only in the `Authorization: ApiKey ...` header**, and the platform layer refuses
-  any URL that doesn't start with `https://api.torn.com/`. The logger masks the key as `ABCD...`.
-  Shared `localStorage` state holds stock and status only, never the key (there is a test for this).
-- **No page `fetch` fallback.** PLAN.md lists `fetch` as a last-resort transport, but its key
-  rules say the key never goes through the page's own `fetch` (Torn's page scripts could see it).
-  The stricter rule wins for now: without Tampermonkey, Violentmonkey or Torn PDA, the script
-  makes no requests and says so. *Open: confirm with the user.*
-- **`minStock`:** stock below `minStock` counts as "out", so 0 -> 10 -> 60 with `minStock: 50`
-  alerts once, at 60.
-- **Held alerts:** when an alert can't be shown (snoozed, travelling, 100 of 100 bought), the item
-  stays "not yet alerted" and alerts on the first check after the hold ends, if still in stock.
-  At 100 of 100, checking is paused as well (see **Daily limit pause**).
-- **Travel and status pause (1.2).** Shops can only be used in status `Okay`. Before each stock
-  check the leader reads `profile.status` from `/v2/user/basic` (one more call per check, about
-  4-5 calls a minute in total). Any other state (Traveling, Abroad, Hospital, Jail, Federal, ...)
-  pauses stock checks and log reads until `status.until`, and for at least 5 minutes; then the
-  status is read again. No calls at all happen during the pause. The pause lives in shared
-  `localStorage` (`tssm.travel`, only state, description and until; never the name), so every
-  tab shows it and a tab that takes over keeps it. The panel shows Torn's own description
-  ("Traveling to Mexico") and an **I'm back: check now** button (the same as Resume).
-- **An open alert closes on take-off.** Its items go back to "not yet alerted", so they alert
-  again after the trip if still in stock. Dismissed items stay dismissed. An item that sold out
-  and came back during the trip alerts once, if it is in stock when you're back.
-- **A failed status read never holds checking back**: the stock check runs as if you were Okay.
-  Key errors still stop checking through the stock call right after it. **Code 16** on the
-  status (not expected: a Public key can read it)
-  turns the travel check off (status row "Travel check: Off") until a new key is saved or
-  Resume is pressed; alerts then also show while away, as before 1.2.
-- **Failed status reads are shown.** Every failed read in a row is counted, and the status panel
-  shows "Travel check: Failing (N in a row): <error>" until a read works again. Without it, a
-  broken status check would look exactly like "you are Okay".
-- **No cap on long pauses.** A revive, jail bust or early return isn't seen until `until` (or 5
-  min) is reached; **I'm back: check now** asks at once.
-- **Snooze** silences an item for 10 minutes, then alerts again if it is still in stock.
-  **Dismiss for the day** (or the popup's ×, for every item in it) mutes the item until 00:00 TCT
-  and cancels any snooze. Restocks, dips below min stock and missing readings don't undo it, and
-  neither does closing and reopening Torn (today's mutes are kept when old alert states are
-  cleared). After 00:00 TCT the item alerts on the first check if it is in stock.
-  Why: before, Dismiss lasted only until the next sold-out-and-back cycle, so one reading below
-  min stock (a dip, or an API hiccup) brought the alert back over and over.
-- **Shared schedule.** The next check time, backoff count and stop reason live in shared
-  `localStorage`, so a tab that takes over as leader continues the schedule (no burst of calls),
-  and a stop for a rejected key holds in every tab until the user saves a new key. This matters
-  because repeated invalid-key calls can get an IP temporarily banned.
-- **Alerts in every tab, sound once.** The leader tab decides alerts and writes the active alert
-  to shared `localStorage`; every Torn tab shows the popup from there. The beep and the system
-  notification come from the leader tab only, so they happen once. Snooze or Dismiss in any tab
-  applies everywhere.
-- **"Torn was closed" means no live leader lock.** When a page loads and no tab holds a fresh lock,
-  old alert states are cleared so items already in stock alert again (switchable). With another
-  Torn tab open, they are kept, so opening a second tab doesn't repeat alerts.
-- **Sold-out items leave the popup** on the next check. The popup is never shown for stock older
-  than 2 minutes as "In stock now"; it says "Stock when checked" instead.
-- **Key check on save:** format first (no call), then one test call, and at most one test every
-  5 seconds, to avoid repeated invalid-key calls. The key field is emptied right after Save.
-- **UI never touches Torn's page:** it only adds its own `#tssm-root` element. All text from the
-  API or storage is HTML-escaped (tested with a malicious item name).
-- **Shop links:** every shop's own torn.com page is in `SHOP_LINKS` in `src/catalog.js`
-  (Big Al's is `bigalgunshop.php`, the rest are `shops.php?step=...`). A shop the API adds later
-  opens the City map until its link is added.
-- **Catalog** is keyed by shop ID + item ID, never by name. The source stays ASCII-only:
-  `Çagoutte 10-6` and `Papani Colé` are written as escapes (a test checks this).
-- **Purchase count from the activity log.** The leader tab reads
-  `/v2/user/log?log=4200&from=<00:00 TCT>&limit=100` every 2 minutes while checking runs, and once
-  more right before an alert if the last read is older than 30 s, so "You can buy now" is right
-  even after buying on another device. It adds up `data.quantity` (never the number of entries)
-  of today's entries. Torn filters by `from` (confirmed in the live check); the script also drops
-  entries before 00:00 TCT itself, as a safety net.
-  Log calls count in "API calls, last 60 s". The Today section lists today's buys by shop and item.
-- **The log result replaces the count.** A manual +/-/Set change made while the log works is
-  replaced at the next read (the panel says so). If a read fails, the last count stays and the
-  panel shows the error; reads back off like stock checks but never more often than every 2 min.
-- **Code 16 (or another key problem) on the log switches counting to manual**, and the script
-  stops reading the log until a key is saved, **Resume** is pressed or **Try the log again** is
-  pressed. Stock checks carry on. The list of buys is hidden while counting by hand, because it
-  would not match a hand-kept count. For code 16 the Today section says, in red, that a Full
-  Access key is required (the lowest level that can read the log, found in the live check).
-- **Full Access key trade-off.** A Full Access key can read everything on the account, which is
-  more than stock checks need. It is still only stored in the userscript manager's storage and
-  only sent to api.torn.com in the header. If you would rather not use one, a Public key works
-  for alerts and you count by hand.
-- **No extra log call when saving a key.** PLAN.md suggested a second test call on save; the
-  leader reads the log within seconds anyway and the Today section shows the result, so the extra
-  call was left out.
-- **No log reads while paused, idle or stopped**, the same as stock checks.
-- **Daily limit pause.** Once today's count is 100 of 100, either from the log or set by hand,
-  the leader makes no stock checks and no log reads until 00:00 TCT. Status reads "Paused: daily
-  limit reached (100 of 100 bought). Resumes at 00:00 TCT", and Next check shows the time left to
-  the reset. The stored count belongs to one TCT day, so it counts as 0 after the reset and
-  checking starts again by itself. Setting the count below 100 by hand (− or Set) starts it again
-  at once. The status changes as soon as the count does, without waiting for the next 5 s tick.
-  The log can only go up within a day, so there is nothing to gain from reading it at 100.
-  Your own **Pause** still shows as "Paused" when both apply.
-- **No system notifications in Torn PDA.** PDA may load GMforPDA, whose `GM_notification` is a
-  blocking `confirm()` dialog, and whose `GM_registerMenuCommand` doesn't exist. On PDA the script
-  never uses either; the notification option is hidden. Storage and requests on PDA use
-  `localStorage` and `PDA_httpGet`, never GMforPDA's stand-ins (a test covers this).
-- **Catch-up when a page comes back.** Phones pause background pages, so the leader lock goes
-  stale and the next tick could be up to 5 s away. When a Torn page becomes visible, it runs one
-  heartbeat at once: it takes over a stale lock and checks if a check is due. It never checks
-  early, so the call rate is unchanged.
-- **"Running in" status row** names the platform (Torn PDA, userscript manager, or none), to make
-  mobile checks and bug reports easier.
-- **Release 1.0 known limits** (kept on purpose): travel detection was a stand-in that always said
-  "not travelling" (fixed in 1.2); error codes 1, 8, 9, 10, 13, 16, 17 and 18 aren't checked against Torn's docs
-  page yet; there is no page-`fetch` fallback without a userscript manager.
-- **Sidebar row instead of the floating button (1.1).** `src/sidebar.js` adds a **Shop Monitor**
-  row to Torn's "Areas" menu (`[class*="areas___"]`) and to the mobile menu
-  (`#fly-out-panel [class*="areasMobile"]`), appended at the **end of the list**. Torn's class names end in a hash that changes with Torn releases, so menus are found by
-  partial class name and rows by their `nav-...` ids. The row is built from **empty copies** of a
-  Torn row's own elements (row > areaRow > link > icon wrap + name), so it looks like Torn's rows
-  in light and dark mode, with our own shop icon filled with Torn's icon gradient. Torn's
-  `active...` (current page) and `attention...` classes are not copied. Clicking it opens or
-  closes the panel and never navigates. A badge shows the number of items in the alert popup, or a
-  red "!" when checking has stopped.
-- **The row is put back after Torn redraws the sidebar** (React): a `MutationObserver` on the page
-  re-checks 250 ms after changes, plus a repair check every 5 s. A check only looks for our row, so
-  it is cheap, and our own insert can't loop.
-- **The row is appended once and never moved.** Rows that Torn or other scripts (TornTools,
-  Fortie) add later may end up below it; that's fine. Keeping it last by moving it back was tried
-  and dropped: it moved too much, and two scripts that both force "last" keep swapping places.
-  After a redraw the row is appended again, so it is at the end again then.
-- **Fallback floating button.** It shows only when no row can be reached: no visible desktop row
-  and no row in the mobile menu (that menu is hidden until opened but counts as reachable). Its
-  drag and saved position work as before.
-- **Approach cross-checked** against a saved torn.com page (desktop, dark mode) and the
-  "-Fortie- Torn Enhancement Suite" script on Greasy Fork, which does the same (that script has no
-  license, so only the approach was used, no code). Unlike it, we don't copy the Home row's
-  `active` class, which made its entry look like the current page.
+- **Check every** N seconds, from 30 to 300 (Torn caches shop stock for about 30 seconds, so
+  faster checks would not help).
+- **Sound**, with a **Test sound** button. Press it once: browsers block sound until you have
+  clicked the page.
+- **System notification** (desktop only).
+- **Alert for items already in stock when Torn opens.**
+- **Pause all checks.**
 
-## Gotchas
-- **Torn's mobile menu selector** `#fly-out-panel [class*="areasMobile"]` came from the Fortie
-  script (the saved torn.com page was desktop only); the Torn PDA live check (1.1) confirmed the
-  row shows there. If Torn's markup changes, the fallback button appears, so the panel can always
-  be opened.
+**API key** shows your saved key masked, with **Remove**; paste a new key there to replace it.
 
-- **`\u` escapes written by Claude Code's file tool were turned into the real characters**
-  (`…` became `...` as one character, `×` became a multiplication sign). The source looked
-  fine in the tool but wasn't ASCII. This went unnoticed in `src/core.js` from milestone 2 until
-  `test/source.test.js` (milestone 5) checked every source file. Lesson: rely on the ASCII test,
-  and run `scripts/ascii-escape.mjs` after writing source with escapes. It happened again in
-  milestone 8 (a curly apostrophe in `src/purchases.js` and `src/view.js`); the ASCII test caught
-  it at once.
-- **A page can report a 0 x 0 window** while it loads or while it is hidden. The floating button
-  then keeps its CSS default spot (right edge, 40% down) until a real size is known; otherwise it
-  would be clamped into the top-left corner.
-- **Sound needs a user interaction in the leader tab.** Browsers block audio until the user has
-  clicked or tapped that page once. Normal use of Torn counts; **Test sound** also unlocks it.
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-- **Torn PDA key placeholder.** PDA replaces the literal placeholder text everywhere in the script,
-  so it must appear exactly once (in `src/platform.js`). A test counts it. Don't write it out in
-  comments or other files under `src/`.
-- **`PDA_httpGet` with headers.** Torn PDA's own `userscripts/TornPDA_API.js` defines
-  `PDA_httpGet(url, headers = {})` (headers optional "for backwards compatibility") and resolves to
-  `{ status, statusText, responseText, responseHeaders }`, which is what the script uses. No minimum
-  PDA version is given: on a very old PDA that ignores headers, Torn answers code 2 and the script
-  stops at once as "API key rejected" (no repeated calls). Confirmed on a real phone in the milestone 9 check (step 3 passed).
-- **Torn PDA can't take a pasted script here; Greasy Fork is the way in.** Testing builds go to
-  Greasy Fork as an unlisted script from a GitHub pre-release (`vX.Y.Z-rc.N` tag). A tag pushed
-  before GitHub Actions was allowed on the repo never ran its workflow (`v1.0.0-rc.1`); pushing a
-  new tag fixed it.
-- **Two tabs at the exact same moment** can both write the leader lock; each reads back the lock
-  and the last write wins, so at worst one extra call happens. The shared next-check time keeps
-  this from repeating.
-- **Line endings:** git on Windows converts LF to CRLF on checkout. Tests that compare generated
-  text normalise line endings first.
-- **Error codes** 1, 8, 9, 10, 13, 16, 17 and 18 still need checking against Torn's API docs page.
-- **`status.until` is a Unix time in seconds, not a duration** (landing time, hospital or jail
-  release). `0` or `null` (as when abroad) means "no end time": ask again in 5 minutes. A small
-  positive value (before 2001) is read as seconds from now, in case Torn ever sends a duration.
-- **A Public key can read `/v2/user/basic`** (Torn's OpenAPI spec: "Requires public access
-  key"), so travel detection works with every key level. The code 16 handling stays as a safety
-  net only.
-- **The status is in `/v2/user/basic`, not `/v2/user/travel`.** `/v2/user/travel` returns only
-  `{ travel: { destination, method, departed_at, arrival_at, time_left } }` (Minimal key), with no
-  `profile.status`. The first 1.2 build called it; every read failed, checking carried on, and
-  the status stayed OK during a real flight. Fixed by switching to `/v2/user/basic` and showing
-  failed reads in the panel. Lesson: check a response shape against Torn's spec
-  (https://www.torn.com/swagger/openapi.json) before building on it.
+## Known limits
+
+- Alerts need an open Torn page. A background tab is fine on desktop; on phones the page must be
+  in the foreground (it catches up within seconds when you come back).
+- While your status is not "Okay", checking pauses until Torn says you are back (at least 5
+  minutes). A revive, jail bust or early return is only noticed then, or when you press
+  **I'm back: check now**.
+- Without Tampermonkey, Violentmonkey or Torn PDA the script makes no requests (it does not fall
+  back to the page's own `fetch`, so Torn's page scripts can never see your key).
+- A shop the API adds later opens the City map until its link is added to the script.
+
+See the [open issues](https://github.com/Hummus-Ful/torn-shop-monitor/issues) for planned features
+and known bugs.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Contributing
+
+Bug reports and ideas are welcome: open an
+[issue](https://github.com/Hummus-Ful/torn-shop-monitor/issues). When reporting a bug, include
+the **Running in** row from the Status section and what the Status section shows.
+
+Building, testing, the dev preview, releases and design notes are in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## License
+
+Distributed under the MIT License. See [LICENSE](LICENSE) for details.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Contact
+
+Project link: [github.com/Hummus-Ful/torn-shop-monitor](https://github.com/Hummus-Ful/torn-shop-monitor)
+
+Greasy Fork: [Torn Shop Stock Monitor](https://greasyfork.org/en/scripts/607810-torn-shop-stock-monitor)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Acknowledgments
+
+- [Torn PDA](https://github.com/Manuito83/torn-pda) for its userscript support and `PDA_httpGet`.
+- The "-Fortie- Torn Enhancement Suite" script, whose approach to adding a row to Torn's sidebar
+  was studied (no code was copied).
+- [Best-README-Template](https://github.com/othneildrew/Best-README-Template) for this README's
+  layout.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- MARKDOWN LINKS & IMAGES -->
+[version-shield]: https://img.shields.io/github/v/release/Hummus-Ful/torn-shop-monitor?style=for-the-badge
+[releases-url]: https://github.com/Hummus-Ful/torn-shop-monitor/releases
+[license-shield]: https://img.shields.io/github/license/Hummus-Ful/torn-shop-monitor?style=for-the-badge
+[license-url]: LICENSE
+[greasyfork-shield]: https://img.shields.io/greasyfork/v/607810?style=for-the-badge&label=Greasy%20Fork
+[greasyfork-url]: https://greasyfork.org/en/scripts/607810-torn-shop-stock-monitor
