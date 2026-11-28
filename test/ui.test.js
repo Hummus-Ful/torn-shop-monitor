@@ -21,4 +21,9 @@ describe('panel shell', () => {
     assert.equal(sectionTag('Options'), '<details>');
     assert.equal(sectionTag('API key'), '<details>');
   });
+
+  test('the panel is a modal dialog over a backdrop', () => {
+    assert.ok(SHELL.includes('<div class="tssm-backdrop" hidden></div>'));
+    assert.ok(SHELL.includes('role="dialog" aria-modal="true"'));
+  });
 });

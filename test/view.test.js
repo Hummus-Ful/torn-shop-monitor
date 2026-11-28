@@ -320,11 +320,17 @@ describe('styles', () => {
     assert.ok(STYLES.includes('@media (max-width: 600px)'));
     assert.ok(STYLES.includes('min-height: 44px'));
   });
-  test('Mint Sprint palette, dark in both Torn modes (no dark-mode override)', () => {
-    assert.ok(STYLES.includes('--tssm-bg: #0e4d4a'));
-    assert.ok(STYLES.includes('--tssm-accent: #c6f432'));
+  test('Midnight Cyan palette, dark in both Torn modes (no dark-mode override)', () => {
+    assert.ok(STYLES.includes('--tssm-bg: #17243a'));
+    assert.ok(STYLES.includes('--tssm-accent: #5fe3ff'));
     assert.ok(!STYLES.includes('body.dark-mode'));
     assert.ok(!STYLES.includes('#2f7d32'));
+    assert.ok(!STYLES.includes('#c6f432'));
+  });
+  test('panel is centred over a blurred backdrop', () => {
+    assert.ok(STYLES.includes('backdrop-filter: blur(6px)'));
+    assert.ok(STYLES.includes('transform: translate(-50%, -50%)'));
+    assert.ok(STYLES.includes('transform: none'));
   });
   test('watch list items are laid out as a two-column tile grid', () => {
     assert.ok(STYLES.includes('grid-template-columns: repeat(2, minmax(0, 1fr))'));

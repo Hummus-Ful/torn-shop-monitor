@@ -11,7 +11,8 @@ import { createSidebarEntry, badgeFor } from './sidebar.js';
 // The Watch list section starts collapsed: it opens only when the user clicks its summary.
 export const SHELL =
   '<button type="button" class="tssm-fab" aria-label="Shop Monitor" title="Shop Monitor (drag to move)">Shop</button>' +
-  '<div class="tssm-panel" role="dialog" aria-label="Shop Monitor" hidden>' +
+  '<div class="tssm-backdrop" hidden></div>' +
+  '<div class="tssm-panel" role="dialog" aria-modal="true" aria-label="Shop Monitor" hidden>' +
   '<div class="tssm-panel-head"><h3>Shop Monitor</h3>' +
   '<button type="button" class="tssm-icon" data-action="close-panel" aria-label="Close">\u00d7</button></div>' +
   '<details open><summary>Status</summary><div data-part="status"></div></details>' +
@@ -37,6 +38,8 @@ export function createUi({ document: doc, window: win, actions }) {
 
   const fab = root.querySelector('.tssm-fab');
   const panel = root.querySelector('.tssm-panel');
+  const backdrop = root.querySelector('.tssm-backdrop');
+  let opener = null; // element that had focus before the panel opened; focus returns to it
   const popup = root.querySelector('.tssm-popup');
   const search = root.querySelector('.tssm-search');
   const parts = {};
@@ -78,16 +81,24 @@ export function createUi({ document: doc, window: win, actions }) {
   }
 
   function openPanel() {
+    opener = doc.activeElement;
     panel.hidden = false;
+    backdrop.hidden = false;
     root.classList.add('tssm-panel-open');
     sidebar.setExpanded(true);
     renderPanel(true);
+    const close = panel.querySelector('[data-action="close-panel"]');
+    if (close) close.focus();
   }
 
   function closePanel() {
+    const wasOpen = !panel.hidden;
     panel.hidden = true;
+    backdrop.hidden = true;
     root.classList.remove('tssm-panel-open');
     sidebar.setExpanded(false);
+    if (wasOpen && opener && typeof opener.focus === 'function') opener.focus();
+    opener = null;
   }
 
   function togglePanel() {
@@ -192,6 +203,9 @@ export function createUi({ document: doc, window: win, actions }) {
       renderPanel(true);
     }
   });
+
+  // A click on the dimmed page closes the panel, like the Close button.
+  backdrop.addEventListener('click', closePanel);
 
   root.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !panel.hidden) closePanel();

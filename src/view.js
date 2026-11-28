@@ -412,9 +412,9 @@ export function clampPosition(pos, viewport, size = FAB_SIZE) {
 // for our row in Torn's sidebar, scoped under its own .tssm-nav class (src/sidebar.js).
 
 export const STYLES = `
-#tssm-root { --tssm-bg: #0e4d4a; --tssm-fg: #e9fff7; --tssm-muted: #a8e6d6; --tssm-line: #17645f;
-  --tssm-accent: #c6f432; --tssm-accent-fg: #0e4d4a; --tssm-ok: #c6f432; --tssm-warn: #ffb4ac;
-  --tssm-btn: #17645f; --tssm-card: #17645f;
+#tssm-root { --tssm-bg: #17243a; --tssm-fg: #eaf4ff; --tssm-muted: #8fa6c1; --tssm-line: #2c3f5c;
+  --tssm-accent: #5fe3ff; --tssm-accent-fg: #17243a; --tssm-ok: #6ee7b7; --tssm-warn: #ff8a80;
+  --tssm-btn: #1f2f4a; --tssm-card: #22344f;
   font: 14px/1.4 Arial, Helvetica, sans-serif; color: var(--tssm-fg); }
 #tssm-root * { box-sizing: border-box; }
 #tssm-root .tssm-fab { position: fixed; right: 8px; top: 40%; z-index: 2147483002; width: 48px; height: 48px; border-radius: 50%;
@@ -423,9 +423,11 @@ export const STYLES = `
 #tssm-root .tssm-fab.tssm-has-alert { background: var(--tssm-accent); color: var(--tssm-accent-fg); }
 #tssm-root .tssm-panel, #tssm-root .tssm-popup { position: fixed; z-index: 2147483001; background: var(--tssm-bg);
   color: var(--tssm-fg); border: 1px solid var(--tssm-line); border-radius: 20px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
-#tssm-root .tssm-panel { top: 60px; right: 64px; width: 420px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px; }
-#tssm-root .tssm-popup { top: 60px; right: 64px; width: 360px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px; }
-#tssm-root.tssm-panel-open .tssm-popup { right: 500px; }
+#tssm-root .tssm-backdrop { position: fixed; inset: 0; z-index: 2147483000; background: rgba(10,18,32,.55);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+#tssm-root .tssm-panel { top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%);
+  width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; padding: 16px; }
+#tssm-root .tssm-popup { top: 60px; right: 64px; width: 360px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px; z-index: 2147483003; }
 #tssm-root [hidden] { display: none !important; }
 #tssm-root h3 { margin: 0; font-size: 16px; }
 #tssm-root h4 { margin: 12px 0 4px; font-size: 14px; }
@@ -460,24 +462,24 @@ export const STYLES = `
 #tssm-root .tssm-warn { color: var(--tssm-warn); }
 #tssm-root .tssm-ok { color: var(--tssm-ok); }
 #tssm-root .tssm-tiles { list-style: none; margin: 6px 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-#tssm-root .tssm-tiles .tssm-item { border: 0; border-radius: 18px; background: var(--tssm-card); padding: 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-#tssm-root .tssm-tiles .tssm-item.tssm-st-in:has(input:checked) { background: var(--tssm-accent); color: var(--tssm-accent-fg); }
-#tssm-root .tssm-tiles .tssm-item.tssm-st-in:has(input:checked) .tssm-meta { color: var(--tssm-accent-fg); }
+#tssm-root .tssm-tiles .tssm-item { border: 1px solid var(--tssm-line); border-radius: 14px; background: var(--tssm-card); padding: 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+#tssm-root .tssm-tiles .tssm-item.tssm-st-in:has(input:checked) { border-color: var(--tssm-accent); }
+#tssm-root .tssm-tiles .tssm-item.tssm-st-in:has(input:checked) .tssm-meta { color: var(--tssm-accent); }
 #tssm-root .tssm-tiles .tssm-meta, #tssm-root .tssm-tiles .tssm-min { margin-left: 0; }
 #tssm-root .tssm-tiles .tssm-check { min-height: 44px; }
 #tssm-root .tssm-tiles .tssm-name { font-weight: bold; }
-#tssm-root details.tssm-watch > summary { background: var(--tssm-accent); color: var(--tssm-accent-fg); border-radius: 14px; padding: 0 12px; margin: 6px 0; }
+#tssm-root details.tssm-watch > summary { background: var(--tssm-accent); color: var(--tssm-accent-fg); border-radius: 12px; padding: 0 12px; margin: 6px 0; }
 #tssm-root .tssm-big { font-size: 16px; margin: 4px 0; }
 #tssm-root .tssm-alert-row { border-top: 1px solid var(--tssm-line); padding: 8px 0; }
 #tssm-root .tssm-alert-grid { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 6px 0; }
 #tssm-root .tssm-alert-grid dd { text-align: right; font-weight: bold; }
 .tssm-nav .tssm-nav-badge { display: inline-block; margin-left: 6px; padding: 0 5px; min-width: 16px; border-radius: 999px;
-  font: bold 11px/16px Arial, Helvetica, sans-serif; text-align: center; color: #0e4d4a; background: #c6f432; vertical-align: middle; }
+  font: bold 11px/16px Arial, Helvetica, sans-serif; text-align: center; color: #17243a; background: #5fe3ff; vertical-align: middle; }
 .tssm-nav .tssm-nav-badge.tssm-nav-stopped { color: #ffffff; background: #b3261e; }
 .tssm-nav .tssm-nav-badge[hidden] { display: none !important; }
 .tssm-nav .tssm-nav-icon { width: 16px; height: 16px; }
 @media (max-width: 600px) {
-  #tssm-root .tssm-panel { top: 0; left: 0; right: 0; bottom: 0; width: auto; max-height: none; border-radius: 0; }
+  #tssm-root .tssm-panel { top: 0; left: 0; right: 0; bottom: 0; width: auto; max-height: none; border-radius: 0; transform: none; }
   #tssm-root .tssm-popup, #tssm-root.tssm-panel-open .tssm-popup { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 70vh; border-radius: 12px 12px 0 0; }
   #tssm-root .tssm-list { max-height: none; }
   #tssm-root.tssm-panel-open .tssm-fab { display: none; }
