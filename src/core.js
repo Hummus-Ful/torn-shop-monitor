@@ -158,13 +158,16 @@ export function formatDuration(ms) {
 // ---------------------------------------------------------------------------
 // Alert decisions
 
-// Per watched item we keep a record { state, notified, snoozeUntil }.
+// Per watched item we keep a record { state, notified, snoozeUntil, mutedDay? }.
 //   state:    'in' (stock >= minStock), 'out' (listed, below minStock) or 'notListed'
 //   notified: an alert was shown (or deliberately skipped on load) for the current 'in' spell
+//   mutedDay: the Torn day (dayKey) the user dismissed the item on; set only while muted
 // An alert fires when an item is 'in' and not yet notified, unless it is snoozed, the user
 // is travelling, or today's allowance is used up. In those cases `notified` stays false,
 // so the alert fires on the first check after the hold ends, if the item is still in stock.
 // Going 'out' or 'notListed' re-arms the item.
+// A dismissed item is muted until 00:00 TCT: no alert at all that day, whatever its stock
+// does. It stays armed meanwhile, so it alerts on the first check of the next day if in stock.
 
 export function itemState(parsed, entry) {
   const live = parsed.items.get(itemKey(entry.shopId, entry.itemId));
@@ -188,6 +191,7 @@ export function decideAlerts(input) {
   const alerts = [];
   const held = [];
   const remaining = Math.max(0, DAILY_LIMIT - bought);
+  const today = dayKey(now);
 
   for (const entry of watchList) {
     const key = itemKey(entry.shopId, entry.itemId);
@@ -199,9 +203,15 @@ export function decideAlerts(input) {
     const { state, live } = itemState(parsed, entry);
     const rec = {
       state,
-      notified: old ? old.notified : false,
+      notified: old ? !!old.notified : false,
       snoozeUntil: old && old.snoozeUntil > now ? old.snoozeUntil : 0,
     };
+    if (isMuted(old, now)) {
+      rec.mutedDay = today;
+      rec.notified = false;
+      records[key] = rec;
+      continue;
+    }
     if (state !== 'in') {
       rec.notified = false;
       records[key] = rec;
@@ -230,9 +240,24 @@ export function snoozeRecord(rec, now) {
   return { ...(rec || { state: 'in' }), notified: false, snoozeUntil: now + SNOOZE_MS };
 }
 
-// Dismiss: no new alert until the item sells out and comes back. Replaces any snooze.
-export function dismissRecord(rec) {
-  return { ...(rec || { state: 'in' }), notified: true, snoozeUntil: 0 };
+// Dismiss: no new alert for this item until 00:00 TCT. Replaces any snooze.
+export function dismissRecord(rec, now) {
+  return { ...(rec || { state: 'in' }), notified: true, snoozeUntil: 0, mutedDay: dayKey(now) };
+}
+
+// True while the item is dismissed for the current Torn day.
+export function isMuted(rec, now) {
+  return !!rec && rec.mutedDay === dayKey(now);
+}
+
+// For a fresh start (Torn was closed): drop all alert states except today's dismissals,
+// so reopening Torn doesn't bring back alerts the user dismissed for the day.
+export function keepTodaysMutes(records, now) {
+  const kept = {};
+  for (const [key, rec] of Object.entries(records || {})) {
+    if (isMuted(rec, now)) kept[key] = { mutedDay: rec.mutedDay };
+  }
+  return kept;
 }
 
 export function isStale(fetchedAt, now) {

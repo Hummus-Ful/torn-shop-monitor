@@ -11,7 +11,7 @@
 // Before each check the leader reads the user's status: when it isn't "Okay" (flying, abroad,
 // hospital, jail, ...), checks and log reads pause, and an open alert goes back to "held".
 import {
-  decideAlerts, snoozeRecord, dismissRecord, mergeCatalog, currentCount, dayKey, clampInterval,
+  decideAlerts, snoozeRecord, dismissRecord, keepTodaysMutes, mergeCatalog, currentCount, dayKey, clampInterval,
   isValidKeyFormat, maskKey, maskSecrets, createLogger, DAILY_LIMIT, DEFAULT_INTERVAL_SEC,
 } from './core.js';
 import { catalogItems } from './catalog.js';
@@ -70,9 +70,12 @@ export function createApp(deps) {
 
   // Torn was closed (no live tab holds the lock): forget old alert states, so items that came
   // back in stock meanwhile alert on the first check. With another tab open, keep them.
+  // Items dismissed for the day stay muted until 00:00 TCT either way.
   const existing = lock.read();
   if (!existing || clock.now() - existing.time > LOCK_STALE_MS) {
-    storage.removeItem(RECORDS_KEY);
+    const mutes = keepTodaysMutes(readJson(storage, RECORDS_KEY), clock.now());
+    if (Object.keys(mutes).length) writeJson(storage, RECORDS_KEY, mutes);
+    else storage.removeItem(RECORDS_KEY);
     storage.removeItem(ALERT_KEY);
   }
 
@@ -212,7 +215,7 @@ export function createApp(deps) {
 
   const actions = {
     dismiss(key) {
-      updateRecord(key, (rec) => dismissRecord(rec));
+      updateRecord(key, (rec) => dismissRecord(rec, clock.now()));
       setAlertKeys((keys) => keys.filter((k) => k !== key));
       refresh();
     },
@@ -223,7 +226,7 @@ export function createApp(deps) {
     },
     dismissAll() {
       const alert = readJson(storage, ALERT_KEY);
-      for (const key of (alert && alert.keys) || []) updateRecord(key, (rec) => dismissRecord(rec));
+      for (const key of (alert && alert.keys) || []) updateRecord(key, (rec) => dismissRecord(rec, clock.now()));
       storage.removeItem(ALERT_KEY);
       refresh();
     },

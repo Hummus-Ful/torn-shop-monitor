@@ -12,6 +12,8 @@ import {
   decideAlerts,
   snoozeRecord,
   dismissRecord,
+  isMuted,
+  keepTodaysMutes,
   isStale,
   hasActiveWatch,
   clampInterval,
@@ -219,14 +221,50 @@ describe('decideAlerts', () => {
     assert.equal(r.alerts.length, 1);
   });
 
-  test('dismiss: no alert until sold out and back', () => {
+  test('dismiss: muted for the rest of the Torn day, even through sold out and back', () => {
     const data = withStock(loadFixture(), 113, 1318, 100);
-    let r = run(data, { '113:1318': dismissRecord({ state: 'in', notified: false, snoozeUntil: T0 + 99999 }) });
+    const rec = dismissRecord({ state: 'in', notified: false, snoozeUntil: T0 + 99999 }, T0);
+    assert.equal(rec.mutedDay, '2026-11-27');
+    assert.equal(rec.snoozeUntil, 0, 'replaces the snooze');
+    let r = run(data, { '113:1318': rec });
     assert.equal(r.alerts.length, 0);
     assert.equal(r.held.length, 0);
-    r = run(glueAt(0), r.records);
-    r = run(data, r.records);
+    r = run(glueAt(0), r.records, { now: T0 + 60000 });
+    r = run(data, r.records, { now: T0 + 120000 });
+    assert.equal(r.alerts.length, 0, 'restock the same day stays quiet');
+    r = run(withoutItem(loadFixture(), 113, 1318), r.records, { now: T0 + 180000 });
+    r = run(data, r.records, { now: T0 + 240000 });
+    assert.equal(r.alerts.length, 0, 'a missing reading does not re-arm it either');
+    // last minute of the day: still muted
+    const lastMinute = Date.UTC(2026, 10, 27, 23, 59, 30);
+    r = run(data, r.records, { now: lastMinute });
+    assert.equal(r.alerts.length, 0);
+    assert.equal(r.records['113:1318'].mutedDay, '2026-11-27');
+  });
+
+  test('dismiss: alerts again after 00:00 TCT if still in stock', () => {
+    const data = withStock(loadFixture(), 113, 1318, 100);
+    let r = run(data, { '113:1318': dismissRecord({ state: 'in', notified: true, snoozeUntil: 0 }, T0) });
+    assert.equal(r.alerts.length, 0);
+    r = run(data, r.records, { now: Date.UTC(2026, 10, 28, 0, 0, 0) });
     assert.equal(r.alerts.length, 1);
+    assert.equal(r.records['113:1318'].mutedDay, undefined, 'the mute is gone');
+    r = run(data, r.records, { now: Date.UTC(2026, 10, 28, 0, 1, 0) });
+    assert.equal(r.alerts.length, 0, 'and it alerts once, as usual');
+  });
+
+  test('isMuted and keepTodaysMutes', () => {
+    const muted = dismissRecord({ state: 'in', notified: false, snoozeUntil: 0 }, T0);
+    assert.equal(isMuted(muted, T0), true);
+    assert.equal(isMuted(muted, Date.UTC(2026, 10, 28, 0, 0, 0)), false);
+    assert.equal(isMuted(undefined, T0), false);
+    const records = {
+      a: muted,
+      b: { state: 'in', notified: true, snoozeUntil: 0 },
+      c: { ...muted, mutedDay: '2026-11-26' },
+    };
+    assert.deepEqual(keepTodaysMutes(records, T0), { a: { mutedDay: '2026-11-27' } });
+    assert.deepEqual(keepTodaysMutes(null, T0), {});
   });
 
   test('daily limit reached: no alert, held as limitReached', () => {

@@ -98,8 +98,8 @@ On Torn PDA for Android, with the 1.0.0 build. Each step is a yes or no; note an
    "alert for items already in stock" on). The popup shows at the bottom: stock, price, can buy,
    cost; **Go to <shop>** opens the right shop page.
 7. Tap **Test sound** once, then wait for an alert: the beep plays.
-8. **Snooze 10 min** and **Dismiss** close the row; dismissed items alert again only after selling
-   out and coming back.
+8. **Snooze 10 min** and **Dismiss for the day** close the row; dismissed items stay quiet until
+   00:00 TCT, even if they sell out and come back.
 9. Switch to another app for a minute, then back to PDA. Last check updates within a few seconds
    (the catch-up on return), not after a long wait.
 10. With a Full Access PDA key: buy one cheap item, then within 2 min Today shows it. With a lower
@@ -253,7 +253,12 @@ joins them into one file and removes the `import`/`export` lines.
 - **No cap on long pauses.** A revive, jail bust or early return isn't seen until `until` (or 5
   min) is reached; **I'm back: check now** asks at once.
 - **Snooze** silences an item for 10 minutes, then alerts again if it is still in stock.
-  **Dismiss** waits for the next sold-out-and-back cycle and cancels any snooze.
+  **Dismiss for the day** (or the popup's ×, for every item in it) mutes the item until 00:00 TCT
+  and cancels any snooze. Restocks, dips below min stock and missing readings don't undo it, and
+  neither does closing and reopening Torn (today's mutes are kept when old alert states are
+  cleared). After 00:00 TCT the item alerts on the first check if it is in stock.
+  Why: before, Dismiss lasted only until the next sold-out-and-back cycle, so one reading below
+  min stock (a dip, or an API hiccup) brought the alert back over and over.
 - **Shared schedule.** The next check time, backoff count and stop reason live in shared
   `localStorage`, so a tab that takes over as leader continues the schedule (no burst of calls),
   and a stop for a rejected key holds in every tab until the user saves a new key. This matters

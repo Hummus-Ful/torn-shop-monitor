@@ -113,7 +113,7 @@ An alert fires once when a watched item goes from out of stock to in stock. It f
 - For each watched item, it tracks the last state: `out`, `in` or `not listed`. An alert fires on the change `out`/`not listed` → `in` (and stock ≥ `minStock`).
 - On the first check after a page loads, items already in stock alert too, so the user doesn't miss stock that came back while Torn was closed. This can be switched off.
 - There is no alert while the user can't buy (status not "Okay": flying, abroad, hospital, jail, ...). Since 1.2, stock checks and log reads pause too (see Travel and status below), and the alert fires once they're back in Torn if the item is still in stock. There is also no alert if today's allowance is used up (100 of 100 bought). The panel shows the item as "in stock, daily limit reached" instead.
-- **Snooze 10 min** silences one item. **Dismiss** closes the popup until the next sold-out and back cycle.
+- **Snooze 10 min** silences one item. **Dismiss for the day** (or the popup's ×, for every item in it) mutes the item until 00:00 TCT, even if it sells out and comes back meanwhile. Before this change (up to 1.2.0) Dismiss only lasted until the next sold-out and back cycle, so a short dip below min stock brought the alert back.
 
 **What it shows (one row per item, several items share one popup)**
 
@@ -259,7 +259,7 @@ All logic that decides something is written as plain functions and tested in Nod
 | Area | What's tested |
 | --- | --- |
 | Response parsing | `test/fixtures/cityshops.json`, plus variants: empty shop, missing item, unknown new item, missing fields |
-| Alert decisions | Out → in fires once; in → in doesn't; in → out → in fires again; `minStock`; snooze; limit reached means no alert; flying or abroad holds the alert until the user is back |
+| Alert decisions | Out → in fires once; in → in doesn't; in → out → in fires again; `minStock`; snooze; dismiss mutes until 00:00 TCT (also through a restock and a reopen); limit reached means no alert; flying or abroad holds the alert until the user is back |
 | Amounts | min(stock, remaining) and total cost, including stock 0, 100 already bought, stock above 100 |
 | Torn day | UTC day key and reset just before and after 00:00 UTC, across a month end and a year end |
 | Errors | Each code to the right action; the backoff steps; key masking in log lines |

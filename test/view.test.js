@@ -165,7 +165,8 @@ describe('alert popup', () => {
     const unknown = buildAlertRows({ alert: { id: 'y', keys: ['999:1'] }, items: ITEMS, snapshot: snap({ '999:1': { stock: 1, price: 1 } }), now: T0 });
     assert.equal(unknown.rows[0].link, CITY_MAP_URL);
     assert.ok(html.includes('data-action="snooze" data-key="113:1318"'));
-    assert.ok(html.includes('data-action="dismiss" data-key="113:1318"'));
+    assert.ok(html.includes('data-action="dismiss" data-key="113:1318">Dismiss for the day</button>'));
+    assert.ok(html.includes('aria-label="Dismiss all for the day"'));
     assert.ok(html.includes('data-action="dismiss-all"'));
   });
 });

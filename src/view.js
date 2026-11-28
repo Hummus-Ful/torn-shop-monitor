@@ -369,7 +369,7 @@ export function renderPopup(vm) {
   if (!vm.rows.length) return '';
   let html =
     '<div class="tssm-popup-head"><strong>(!) In stock</strong>' +
-    '<button type="button" class="tssm-icon" data-action="dismiss-all" aria-label="Dismiss all">\u00d7</button></div>';
+    '<button type="button" class="tssm-icon" data-action="dismiss-all" aria-label="Dismiss all for the day" title="Dismiss all for the day">\u00d7</button></div>';
   for (const r of vm.rows) {
     html +=
       '<div class="tssm-alert-row">' +
@@ -384,7 +384,7 @@ export function renderPopup(vm) {
       '<div class="tssm-row">' +
       '<a class="tssm-btn tssm-primary" href="' + esc(r.link) + '">' + esc(r.linkLabel) + '</a>' +
       btn('snooze', 'Snooze 10 min', ' data-key="' + esc(r.key) + '"') +
-      btn('dismiss', 'Dismiss', ' data-key="' + esc(r.key) + '"') +
+      btn('dismiss', 'Dismiss for the day',' data-key="' + esc(r.key) + '"') +
       '</div></div>';
   }
   html += '<p class="tssm-muted">Checked ' + esc(vm.checkedAgo) + (vm.stale ? ': stock may have changed since' : '') + '</p>';

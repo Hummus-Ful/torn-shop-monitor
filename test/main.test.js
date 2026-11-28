@@ -101,7 +101,7 @@ describe('alert flow across tabs', () => {
     assert.equal(a.ui.last().popup.rows.length, 1);
   });
 
-  test('dismiss in another tab closes it everywhere until sold out and back', async () => {
+  test('dismiss in another tab closes it everywhere for the rest of the Torn day', async () => {
     const w = makeBrowser();
     const a = openTab(w, 'A');
     const b = openTab(w, 'B');
@@ -120,8 +120,28 @@ describe('alert flow across tabs', () => {
     await w.clock.advance(30000);
     w.glue = 12;
     await w.clock.advance(30000);
-    assert.equal(a.ui.sounds, 2);
+    assert.equal(a.ui.sounds, 1, 'sold out and back the same day: still quiet');
+    assert.equal(a.ui.last().popup.rows.length, 0);
+    // The clock starts at 12:00 TCT: 00:00 TCT is 12 h away, minus the 2 min used above.
+    await w.clock.advance(12 * 60 * 60000 - 2 * 60000 - 1000);
+    assert.equal(a.ui.sounds, 1, 'still quiet just before 00:00 TCT');
+    await w.clock.advance(60000);
+    assert.equal(a.ui.sounds, 2, 'alerts again after 00:00 TCT');
     assert.equal(a.ui.last().popup.rows[0].stock, 12);
+  });
+
+  test('dismiss all mutes every item in the popup for the day', async () => {
+    const w = makeBrowser();
+    w.glue = 5;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    a.app.actions.dismissAll();
+    w.glue = 0;
+    await w.clock.advance(30000);
+    w.glue = 5;
+    await w.clock.advance(30000);
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(a.ui.last().popup.rows.length, 0);
   });
 
   test('snooze: back after 10 minutes if still in stock', async () => {
@@ -424,6 +444,21 @@ describe('fresh start', () => {
     openTab(w, 'A');
     assert.equal(w.localStorage.getItem(RECORDS_KEY), null);
     assert.equal(w.localStorage.getItem(ALERT_KEY), null);
+  });
+
+  test('Torn was closed: items dismissed today stay muted, older mutes go', async () => {
+    const w = makeBrowser();
+    w.localStorage.setItem(RECORDS_KEY, JSON.stringify({
+      [GLUE]: { state: 'in', notified: true, snoozeUntil: 0, mutedDay: '2026-11-27' },
+      '100:2': { state: 'in', notified: true, snoozeUntil: 0, mutedDay: '2026-11-26' },
+    }));
+    w.localStorage.setItem(LOCK_KEY, JSON.stringify({ tabId: 'gone', time: w.clock.now() - 60000 }));
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    assert.deepEqual(JSON.parse(w.localStorage.getItem(RECORDS_KEY)), { [GLUE]: { mutedDay: '2026-11-27' } });
+    await a.app.start();
+    assert.equal(a.ui.sounds, 0, 'Glue is in stock but was dismissed today');
+    assert.equal(a.ui.last().popup.rows.length, 0);
   });
 
   test('another Torn tab is open: states are kept', () => {
