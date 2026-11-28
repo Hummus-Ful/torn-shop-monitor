@@ -85,8 +85,8 @@ stock again. Buying stays manual, in line with Torn's rules.
 
 ### Your API key and privacy
 
-- The key is stored only in your userscript manager's storage (in Torn PDA, PDA supplies its own
-  key; the script does not store it).
+- The key is stored only in your userscript manager's storage (in Torn PDA, PDA manages the
+  key, its default one or a dedicated one you set; the script does not store it).
 - It is sent only to `api.torn.com`, in the `Authorization` header, never in a URL, and never
   shared between tabs.
 - The script calls only three Torn API endpoints: `/v2/torn/cityshops` (shop stock),
@@ -110,7 +110,8 @@ stock again. Buying stays manual, in line with Torn's rules.
 - On desktop: a browser with **Tampermonkey** or **Violentmonkey** installed.
 - On a phone: **Torn PDA** (Tampermonkey or Violentmonkey in a mobile browser such as Firefox
   for Android also work).
-- A Torn API key (desktop only; Torn PDA uses its own). Create one under
+- A Torn API key. In Torn PDA, the script uses PDA's key by default, or a dedicated key you set
+  in PDA (recommended). Create one under
   [Settings > API Keys](https://www.torn.com/preferences.php#tab=api) and name it
   "Shop Monitor":
   - **Public** is enough for stock alerts and travel detection.
@@ -139,9 +140,11 @@ stock again. Buying stays manual, in line with Torn's rules.
    shows under **Settings > Userscripts**.
 2. Open any torn.com page in PDA, open Torn's menu and tap **Shop Monitor** (at the end of the
    areas list).
-3. The panel's Status section says **Running in: Torn PDA**, and the API key section shows your
-   PDA key masked. Nothing to paste. Purchase counting needs PDA's key to be Full Access.
-4. Tick the items you want to watch.
+3. The panel's Status section says **Running in: Torn PDA**, and the API key section shows the
+   key masked. Nothing to paste in the panel: Torn PDA manages the key.
+4. Optional (recommended): in Torn PDA's settings, replace PDA's default key with a dedicated
+   **Full Access** key named "Shop Monitor". Purchase counting needs a Full Access key.
+5. Tick the items you want to watch.
 
 Torn PDA has no system notifications, so alerts show in the page, with the optional beep.
 
