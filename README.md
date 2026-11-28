@@ -188,7 +188,8 @@ or are in hospital or jail, it says why checking is paused and when it will look
 **Today** shows how many items you bought today, of 100. With a Full Access key it is read from
 your activity log every 2 minutes (including buys on another device); otherwise use **&minus;**,
 **+** or **Set** to keep the count yourself. At 100 of 100, checking pauses until 00:00 TCT and
-starts again by itself.
+starts again by itself; Status says **Paused: daily limit reached**. Setting the count below 100
+starts it again at once.
 
 **Options:**
 
