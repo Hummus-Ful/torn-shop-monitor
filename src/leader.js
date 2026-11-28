@@ -20,6 +20,9 @@ export const TICK_MS = 5 * 1000;
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
+// Statuses written when the leader has a reason not to check (see idleReason).
+const IDLE_STATUSES = ['paused', 'limitReached', 'idle', 'noKey'];
+
 export function randomTabId(random = Math.random) {
   return 't' + Math.floor(random() * 1e12).toString(36) + Math.floor(random() * 1e12).toString(36);
 }
@@ -116,12 +119,16 @@ export function snapshotItems(parsed) {
 //                                      // leader reads the user's status; when it isn't "Okay",
 //                                      // no shop checks or log reads until the pause ends
 //   onAway(away),                      // leader only, when a status read starts a pause
+//   limitReached: () => boolean,       // optional: today's 100 items are bought (from the log
+//                                      // or set by hand); no shop checks or log reads until it
+//                                      // turns false (00:00 TCT, or the count set below 100)
 // }
 export function createPoller(opts) {
   const { lock, shared, api, clock, getSettings, hasKey } = opts;
   const onResult = opts.onResult || (() => {});
   const onStatus = opts.onStatus || (() => {});
   const onAway = opts.onAway || (() => {});
+  const limitReached = opts.limitReached || (() => false);
   const purchases = opts.purchases || null;
   const travel = opts.travel || null;
   let inFlight = false;
@@ -130,6 +137,7 @@ export function createPoller(opts) {
 
   function idleReason(settings) {
     if (settings.paused) return 'paused';
+    if (limitReached()) return 'limitReached';
     if (!hasActiveWatch(settings.watchList)) return 'idle';
     if (!hasKey()) return 'noKey';
     return null;
@@ -145,6 +153,9 @@ export function createPoller(opts) {
 
     if (leader) {
       const idle = idleReason(settings);
+      // The idle reason just ended (unpaused, count set below 100, new TCT day): don't keep
+      // showing it until the next check, which may be up to an interval away.
+      if (!idle && IDLE_STATUSES.includes(st.status)) st = shared.update({ status: 'ok' });
       if (idle) {
         if (st.status !== idle) st = shared.update({ status: idle });
         did = idle;

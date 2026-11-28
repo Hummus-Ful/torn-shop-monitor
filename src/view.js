@@ -204,6 +204,7 @@ const STATUS_TEXT = {
   noKey: 'Not checking: no API key',
   stopped: 'Stopped',
   away: 'Not checking: you can\u2019t buy from shops right now',
+  limitReached: 'Paused: daily limit reached (' + DAILY_LIMIT + ' of ' + DAILY_LIMIT + ' bought). Resumes at 00:00 TCT',
 };
 
 const PLATFORM_TEXT = {
@@ -223,7 +224,10 @@ export function buildStatus({ state, now, leader, travel, platform }) {
   if (away && st.status === 'away') status = 'Not checking: ' + away.description + ' (shops need status Okay)';
   rows.push(['Status', status]);
   rows.push(['Last check', st.lastCheckAt ? formatAgo(now - st.lastCheckAt) : 'never']);
-  rows.push(['Next check', st.stopped || !st.nextCheckAt ? '\u2014' : formatIn(st.nextCheckAt - now)]);
+  const limitPaused = !st.stopped && st.status === 'limitReached';
+  rows.push(['Next check', limitPaused
+    ? 'after 00:00 TCT (' + formatIn(msUntilReset(now)) + ')'
+    : st.stopped || !st.nextCheckAt ? '\u2014' : formatIn(st.nextCheckAt - now)]);
   rows.push(['This tab checks', leader ? 'yes' : 'no (another Torn tab does)']);
   rows.push(['API calls, last 60 s', formatNumber(callsIn(st.calls, now))]);
   if (st.lastError) rows.push(['Last error', st.lastError.message + ' (' + formatAgo(now - st.lastError.at) + ')']);
@@ -238,7 +242,7 @@ export function buildStatus({ state, now, leader, travel, platform }) {
   const travelPill = tr.mode === 'unavailable'
     ? { label: 'Unknown', code: 'unknown' }
     : awayNow ? { label: awayNow.state || 'Away', code: 'away' } : { label: 'Okay', code: 'ok' };
-  return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem), away: !!away, travel: travelPill };
+  return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem), away: !!away, limitReached: limitPaused, travel: travelPill };
 }
 
 export function renderTravelPill(status) {
