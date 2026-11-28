@@ -233,7 +233,17 @@ export function buildStatus({ state, now, leader, travel, platform }) {
     rows.push(['Travel check', 'Failing (' + tr.failCount + ' in a row): ' + tr.lastError.message + '. Checking carries on as if your status were Okay.']);
   }
   if (Object.prototype.hasOwnProperty.call(PLATFORM_TEXT, platform)) rows.push(['Running in', PLATFORM_TEXT[platform]]);
-  return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem), away: !!away };
+  // The header pill: Okay, the away state (Traveling, Abroad, Hospital...), or Unknown.
+  const awayNow = tr.away && typeof tr.away === 'object' ? tr.away : null;
+  const travelPill = tr.mode === 'unavailable'
+    ? { label: 'Unknown', code: 'unknown' }
+    : awayNow ? { label: awayNow.state || 'Away', code: 'away' } : { label: 'Okay', code: 'ok' };
+  return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem), away: !!away, travel: travelPill };
+}
+
+export function renderTravelPill(status) {
+  const t = (status && status.travel) || { label: 'Unknown', code: 'unknown' };
+  return '<span class="tssm-pill tssm-pill-' + esc(t.code) + '">' + esc(t.label) + '</span>';
 }
 
 function callsIn(calls, now) {
@@ -406,16 +416,18 @@ export function clampPosition(pos, viewport, size = FAB_SIZE) {
 }
 
 // ---------------------------------------------------------------------------
-// Mint Sprint palette: the panel is dark teal in both Torn light and dark mode. Lime is for fills
-// only; text on lime is teal, and OK text is lime on teal.
+// Midnight Cyan palette (Design A): the panel is dark navy in both Torn light and dark mode.
+// Cyan is for the selected tab, primary buttons and watched in-stock items; text on cyan is navy.
 // Styles. Everything is scoped under #tssm-root with tssm- class names, except the few rules
 // for our row in Torn's sidebar, scoped under its own .tssm-nav class (src/sidebar.js).
+// The panel has a fixed size and is always in the middle of the screen: only the section area
+// (.tssm-main) scrolls, so the panel never moves or resizes when its content changes.
 
 export const STYLES = `
 #tssm-root { --tssm-bg: #17243a; --tssm-fg: #eaf4ff; --tssm-muted: #8fa6c1; --tssm-line: #2c3f5c;
   --tssm-accent: #5fe3ff; --tssm-accent-fg: #17243a; --tssm-ok: #6ee7b7; --tssm-warn: #ff8a80;
   --tssm-btn: #1f2f4a; --tssm-card: #22344f;
-  font: 14px/1.4 Arial, Helvetica, sans-serif; color: var(--tssm-fg); }
+  font: 14px/1.4 Inter, system-ui, Arial, Helvetica, sans-serif; color: var(--tssm-fg); }
 #tssm-root * { box-sizing: border-box; }
 #tssm-root .tssm-fab { position: fixed; right: 8px; top: 40%; z-index: 2147483002; width: 48px; height: 48px; border-radius: 50%;
   border: 1px solid var(--tssm-line); background: var(--tssm-bg); color: var(--tssm-fg); font-weight: bold;
@@ -426,13 +438,30 @@ export const STYLES = `
 #tssm-root .tssm-backdrop { position: fixed; inset: 0; z-index: 2147483000; background: rgba(10,18,32,.55);
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 #tssm-root .tssm-panel { top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%);
-  width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; padding: 16px; }
+  width: min(960px, calc(100vw - 32px)); height: min(600px, calc(100vh - 32px)); overflow: hidden; padding: 0;
+  display: flex; flex-direction: column; }
+#tssm-root .tssm-panel > .tssm-panel-head { flex: none; min-height: 64px; margin: 0; padding: 0 16px 0 28px; border-bottom: 1px solid var(--tssm-line); }
+#tssm-root .tssm-brand, #tssm-root .tssm-head-side { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#tssm-root .tssm-brand h3 { font-size: 18px; font-weight: 600; }
+#tssm-root .tssm-logo { flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--tssm-accent); color: var(--tssm-accent-fg);
+  font-weight: 700; display: flex; align-items: center; justify-content: center; }
+#tssm-root .tssm-head-label { font-size: 13px; color: var(--tssm-muted); }
+#tssm-root .tssm-pill { display: inline-block; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; }
+#tssm-root .tssm-pill-ok { background: var(--tssm-ok); color: #0b2a1f; }
+#tssm-root .tssm-pill-away { background: var(--tssm-warn); color: #3a0d0a; }
+#tssm-root .tssm-pill-unknown { background: var(--tssm-btn); color: var(--tssm-muted); border: 1px solid var(--tssm-line); }
+#tssm-root .tssm-panel-body { flex: 1; display: flex; min-height: 0; }
+#tssm-root .tssm-tabs { flex: none; width: 200px; padding: 24px 16px; border-right: 1px solid var(--tssm-line); display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+#tssm-root .tssm-tab { min-height: 44px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--tssm-line);
+  background: var(--tssm-btn); color: var(--tssm-fg); font: inherit; font-size: 14px; cursor: pointer; }
+#tssm-root .tssm-tab[aria-selected="true"] { background: var(--tssm-accent); border-color: var(--tssm-accent); color: var(--tssm-accent-fg); font-weight: 600; }
+#tssm-root .tssm-tab:focus-visible, #tssm-root .tssm-btn:focus-visible, #tssm-root .tssm-icon:focus-visible { outline: 2px solid var(--tssm-accent); outline-offset: 2px; }
+#tssm-root .tssm-main { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 28px; }
+#tssm-root .tssm-section h2 { margin: 0 0 12px; font-size: 24px; font-weight: 600; }
 #tssm-root .tssm-popup { top: 60px; right: 64px; width: 360px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px; z-index: 2147483003; }
 #tssm-root [hidden] { display: none !important; }
 #tssm-root h3 { margin: 0; font-size: 16px; }
 #tssm-root h4 { margin: 12px 0 4px; font-size: 14px; }
-#tssm-root details { border-top: 1px solid var(--tssm-line); padding: 6px 0; }
-#tssm-root summary { cursor: pointer; font-weight: bold; min-height: 32px; line-height: 32px; }
 #tssm-root .tssm-panel-head, #tssm-root .tssm-popup-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 #tssm-root .tssm-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 #tssm-root .tssm-btn { min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid var(--tssm-line); border-radius: 6px;
@@ -448,7 +477,8 @@ export const STYLES = `
 #tssm-root input[type=checkbox] { width: 20px; height: 20px; margin: 0 8px 0 0; flex: none; }
 #tssm-root .tssm-check { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
 #tssm-root .tssm-field { display: block; margin: 6px 0; }
-#tssm-root .tssm-status { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0 0 6px; }
+#tssm-root .tssm-status { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0 0 12px; padding: 14px 16px;
+  border: 1px solid var(--tssm-line); border-radius: 14px; background: var(--tssm-card); }
 #tssm-root .tssm-status dt, #tssm-root .tssm-alert-grid dt { color: var(--tssm-muted); }
 #tssm-root .tssm-status dd, #tssm-root .tssm-alert-grid dd { margin: 0; }
 #tssm-root .tssm-group ul { list-style: none; margin: 0; padding: 0; }
@@ -456,19 +486,17 @@ export const STYLES = `
 #tssm-root .tssm-meta { display: block; margin-left: 28px; color: var(--tssm-muted); font-size: 13px; }
 #tssm-root .tssm-st-in .tssm-meta { color: var(--tssm-ok); }
 #tssm-root .tssm-min { display: inline-flex; align-items: center; gap: 6px; margin: 4px 6px 0 28px; }
-#tssm-root .tssm-list { max-height: 50vh; overflow-y: auto; }
 #tssm-root .tssm-muted { color: var(--tssm-muted); font-size: 13px; }
 #tssm-root .tssm-buys { margin: 6px 0; padding-left: 20px; }
 #tssm-root .tssm-warn { color: var(--tssm-warn); }
 #tssm-root .tssm-ok { color: var(--tssm-ok); }
 #tssm-root .tssm-tiles { list-style: none; margin: 6px 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-#tssm-root .tssm-tiles .tssm-item { border: 1px solid var(--tssm-line); border-radius: 14px; background: var(--tssm-card); padding: 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+#tssm-root .tssm-tiles .tssm-item { border: 1px solid var(--tssm-line); border-radius: 14px; background: var(--tssm-card); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 #tssm-root .tssm-tiles .tssm-item.tssm-st-in:has(input:checked) { border-color: var(--tssm-accent); }
 #tssm-root .tssm-tiles .tssm-item.tssm-st-in:has(input:checked) .tssm-meta { color: var(--tssm-accent); }
 #tssm-root .tssm-tiles .tssm-meta, #tssm-root .tssm-tiles .tssm-min { margin-left: 0; }
 #tssm-root .tssm-tiles .tssm-check { min-height: 44px; }
 #tssm-root .tssm-tiles .tssm-name { font-weight: bold; }
-#tssm-root details.tssm-watch > summary { background: var(--tssm-accent); color: var(--tssm-accent-fg); border-radius: 12px; padding: 0 12px; margin: 6px 0; }
 #tssm-root .tssm-big { font-size: 16px; margin: 4px 0; }
 #tssm-root .tssm-alert-row { border-top: 1px solid var(--tssm-line); padding: 8px 0; }
 #tssm-root .tssm-alert-grid { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 6px 0; }
@@ -479,9 +507,16 @@ export const STYLES = `
 .tssm-nav .tssm-nav-badge[hidden] { display: none !important; }
 .tssm-nav .tssm-nav-icon { width: 16px; height: 16px; }
 @media (max-width: 600px) {
-  #tssm-root .tssm-panel { top: 0; left: 0; right: 0; bottom: 0; width: auto; max-height: none; border-radius: 0; transform: none; }
+  #tssm-root .tssm-panel { top: 0; left: 0; right: 0; bottom: 0; width: auto; height: auto; max-height: none; border-radius: 0; transform: none; }
+  #tssm-root .tssm-panel > .tssm-panel-head { padding: 0 8px 0 16px; }
+  #tssm-root .tssm-head-label { display: none; }
+  #tssm-root .tssm-panel-body { flex-direction: column; }
+  #tssm-root .tssm-tabs { width: auto; flex-direction: row; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--tssm-line); overflow-x: auto; overflow-y: hidden; }
+  #tssm-root .tssm-tab { flex: none; white-space: nowrap; }
+  #tssm-root .tssm-main { padding: 16px; }
+  #tssm-root .tssm-section h2 { font-size: 20px; }
+  #tssm-root .tssm-tiles { grid-template-columns: minmax(0, 1fr); }
   #tssm-root .tssm-popup, #tssm-root.tssm-panel-open .tssm-popup { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 70vh; border-radius: 12px 12px 0 0; }
-  #tssm-root .tssm-list { max-height: none; }
   #tssm-root.tssm-panel-open .tssm-fab { display: none; }
 }
 `;

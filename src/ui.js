@@ -3,25 +3,53 @@
 // On Torn's page it only adds its own row to the sidebar menu (src/sidebar.js); it never
 // clicks, fills in or reads anything else there.
 import {
-  STYLES, renderStatus, renderWatchList, renderToday, renderOptions, renderKey, renderPopup,
+  STYLES, renderStatus, renderTravelPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup,
   buildWatchGroups, clampPosition,
 } from './view.js';
 import { createSidebarEntry, badgeFor } from './sidebar.js';
 
-// The Watch list section starts collapsed: it opens only when the user clicks its summary.
+// Midnight Cyan layout (Design A): a header bar, a side nav of sections, and one section shown
+// at a time. The panel has a fixed size and sits in the middle of the screen, so switching
+// sections or a longer list never moves it. Status is shown first; the Watch list only when
+// the user picks it.
+export const TABS = [
+  { id: 'status', label: 'Status' },
+  { id: 'watch', label: 'Watch list' },
+  { id: 'today', label: 'Today' },
+  { id: 'options', label: 'Options' },
+  { id: 'key', label: 'API key' },
+];
+export const DEFAULT_TAB = 'status';
+
+const SECTION_BODY = {
+  status: '<div data-part="status"></div>',
+  watch: '<input type="search" class="tssm-search" placeholder="Search items or shops" aria-label="Search items">' +
+    '<div class="tssm-list" data-part="list"></div>',
+  today: '<div data-part="today"></div>',
+  options: '<div data-part="options"></div>',
+  key: '<div data-part="key"></div>',
+};
+
 export const SHELL =
   '<button type="button" class="tssm-fab" aria-label="Shop Monitor" title="Shop Monitor (drag to move)">Shop</button>' +
   '<div class="tssm-backdrop" hidden></div>' +
   '<div class="tssm-panel" role="dialog" aria-modal="true" aria-label="Shop Monitor" hidden>' +
-  '<div class="tssm-panel-head"><h3>Shop Monitor</h3>' +
-  '<button type="button" class="tssm-icon" data-action="close-panel" aria-label="Close">\u00d7</button></div>' +
-  '<details open><summary>Status</summary><div data-part="status"></div></details>' +
-  '<details class="tssm-watch"><summary>Watch list</summary>' +
-  '<input type="search" class="tssm-search" placeholder="Search items or shops" aria-label="Search items">' +
-  '<div class="tssm-list" data-part="list"></div></details>' +
-  '<details open><summary>Today</summary><div data-part="today"></div></details>' +
-  '<details><summary>Options</summary><div data-part="options"></div></details>' +
-  '<details><summary>API key</summary><div data-part="key"></div></details>' +
+  '<div class="tssm-panel-head"><div class="tssm-brand"><span class="tssm-logo" aria-hidden="true">TS</span><h3>Shop Monitor</h3></div>' +
+  '<div class="tssm-head-side"><span class="tssm-head-label">Travel status</span><span data-part="travel"></span>' +
+  '<button type="button" class="tssm-icon" data-action="close-panel" aria-label="Close">\u00d7</button></div></div>' +
+  '<div class="tssm-panel-body">' +
+  '<div class="tssm-tabs" role="tablist" aria-label="Sections" aria-orientation="vertical">' +
+  TABS.map((t) =>
+    '<button type="button" class="tssm-tab" role="tab" id="tssm-tab-' + t.id + '" data-action="tab" data-tab="' + t.id + '"' +
+    ' aria-controls="tssm-sec-' + t.id + '" aria-selected="' + (t.id === DEFAULT_TAB) + '"' + (t.id === DEFAULT_TAB ? '' : ' tabindex="-1"') + '>' + t.label + '</button>'
+  ).join('') +
+  '</div>' +
+  '<div class="tssm-main">' +
+  TABS.map((t) =>
+    '<section class="tssm-section" role="tabpanel" id="tssm-sec-' + t.id + '" data-section="' + t.id + '" aria-labelledby="tssm-tab-' + t.id + '"' +
+    (t.id === DEFAULT_TAB ? '' : ' hidden') + '><h2>' + t.label + '</h2>' + SECTION_BODY[t.id] + '</section>'
+  ).join('') +
+  '</div></div>' +
   '</div>' +
   '<div class="tssm-popup" role="alertdialog" aria-label="In stock" aria-live="assertive" hidden></div>';
 
@@ -61,6 +89,7 @@ export function createUi({ document: doc, window: win, actions }) {
   function renderPanel(force) {
     if (!lastVm || panel.hidden) return;
     const vm = lastVm;
+    setPart('travel', parts.travel, renderTravelPill(vm.status), force);
     setPart('status', parts.status, renderStatus(vm.status), force);
     setPart('list', parts.list, renderWatchList(buildWatchGroups({ ...vm.watch, query: search.value })), force);
     setPart('today', parts.today, renderToday(vm.today), force);
@@ -99,6 +128,21 @@ export function createUi({ document: doc, window: win, actions }) {
     sidebar.setExpanded(false);
     if (wasOpen && opener && typeof opener.focus === 'function') opener.focus();
     opener = null;
+  }
+
+  // Shows one section and marks its tab as selected (roving tabindex for the arrow keys).
+  function selectTab(id, focus) {
+    if (!TABS.some((t) => t.id === id)) return;
+    for (const tab of panel.querySelectorAll('.tssm-tab')) {
+      const on = tab.getAttribute('data-tab') === id;
+      tab.setAttribute('aria-selected', String(on));
+      if (on) tab.removeAttribute('tabindex');
+      else tab.setAttribute('tabindex', '-1');
+      if (on && focus) tab.focus();
+    }
+    for (const sec of panel.querySelectorAll('[data-section]')) sec.hidden = sec.getAttribute('data-section') !== id;
+    const main = panel.querySelector('.tssm-main');
+    if (main) main.scrollTop = 0;
   }
 
   function togglePanel() {
@@ -175,6 +219,7 @@ export function createUi({ document: doc, window: win, actions }) {
     if (!el || !root.contains(el) || el.tagName === 'INPUT') return;
     const a = el.getAttribute('data-action');
     if (a === 'close-panel') closePanel();
+    else if (a === 'tab') selectTab(el.getAttribute('data-tab'), false);
     else if (a === 'dismiss') actions.dismiss(keyOf(el));
     else if (a === 'snooze') actions.snooze(keyOf(el));
     else if (a === 'dismiss-all') actions.dismissAll();
@@ -209,6 +254,15 @@ export function createUi({ document: doc, window: win, actions }) {
 
   root.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !panel.hidden) closePanel();
+    if (e.target.classList && e.target.classList.contains('tssm-tab') && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+      e.preventDefault();
+      const ids = TABS.map((t) => t.id);
+      const i = ids.indexOf(e.target.getAttribute('data-tab'));
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1
+        : (i + (e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1) + ids.length) % ids.length;
+      selectTab(ids[next], true);
+      return;
+    }
     if (e.key !== 'Enter') return;
     if (e.target.classList.contains('tssm-key-input')) saveKeyFromInput();
     else if (e.target.classList.contains('tssm-bought-input')) setBoughtFromInput();
