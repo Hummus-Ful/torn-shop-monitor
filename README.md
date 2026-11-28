@@ -231,6 +231,7 @@ joins them into one file and removes the `import`/`export` lines.
   alerts once, at 60.
 - **Held alerts:** when an alert can't be shown (snoozed, travelling, 100 of 100 bought), the item
   stays "not yet alerted" and alerts on the first check after the hold ends, if still in stock.
+  At 100 of 100, checking is paused as well (see **Daily limit pause**).
 - **Travel and status pause (1.2).** Shops can only be used in status `Okay`. Before each stock
   check the leader reads `profile.status` from `/v2/user/basic` (one more call per check, about
   4-5 calls a minute in total). Any other state (Traveling, Abroad, Hospital, Jail, Federal, ...)
@@ -304,6 +305,14 @@ joins them into one file and removes the `import`/`export` lines.
   leader reads the log within seconds anyway and the Today section shows the result, so the extra
   call was left out.
 - **No log reads while paused, idle or stopped**, the same as stock checks.
+- **Daily limit pause.** Once today's count is 100 of 100, either from the log or set by hand,
+  the leader makes no stock checks and no log reads until 00:00 TCT. Status reads "Paused: daily
+  limit reached (100 of 100 bought). Resumes at 00:00 TCT", and Next check shows the time left to
+  the reset. The stored count belongs to one TCT day, so it counts as 0 after the reset and
+  checking starts again by itself. Setting the count below 100 by hand (− or Set) starts it again
+  at once. The status changes as soon as the count does, without waiting for the next 5 s tick.
+  The log can only go up within a day, so there is nothing to gain from reading it at 100.
+  Your own **Pause** still shows as "Paused" when both apply.
 - **No system notifications in Torn PDA.** PDA may load GMforPDA, whose `GM_notification` is a
   blocking `confirm()` dialog, and whose `GM_registerMenuCommand` doesn't exist. On PDA the script
   never uses either; the notification option is hidden. Storage and requests on PDA use

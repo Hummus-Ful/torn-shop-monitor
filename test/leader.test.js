@@ -215,6 +215,45 @@ describe('poller', () => {
     assert.equal(world.calls.length, 1);
   });
 
+  test('daily limit reached: no checks or log reads until it clears', async () => {
+    const world = makeWorld(okResponse);
+    let limit = true;
+    let logReads = 0;
+    const purchases = { isDue: () => true, read: async () => { logReads++; return 'read'; } };
+    const a = makeTab('A', world, { limitReached: () => limit, purchases });
+    await a.poller.start();
+    await world.clock.advance(120000);
+    assert.equal(world.calls.length, 0);
+    assert.equal(logReads, 0);
+    assert.equal(a.shared.get().status, 'limitReached');
+    limit = false;
+    await world.clock.advance(TICK_MS);
+    assert.equal(world.calls.length, 1);
+    assert.equal(logReads, 1);
+  });
+
+  test('when the limit clears before the next check is due, the status clears at once', async () => {
+    const world = makeWorld(okResponse);
+    let limit = false;
+    const a = makeTab('A', world, { limitReached: () => limit });
+    await a.poller.start(); // checks at t=0, next at 30 s
+    limit = true;
+    await a.poller.tick();
+    assert.equal(a.shared.get().status, 'limitReached');
+    limit = false;
+    await a.poller.tick();
+    assert.equal(a.shared.get().status, 'ok');
+    assert.equal(world.calls.length, 1, 'no extra check: it waits for its time');
+  });
+
+  test('the user’s own Pause wins over the daily limit', async () => {
+    const world = makeWorld(okResponse);
+    world.settings.paused = true;
+    const a = makeTab('A', world, { limitReached: () => true });
+    await a.poller.start();
+    assert.equal(a.shared.get().status, 'paused');
+  });
+
   test('rejected key stops every tab until resume()', async () => {
     let reply = errResponse(2);
     const world = makeWorld(() => reply());

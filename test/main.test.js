@@ -215,8 +215,12 @@ describe('alert flow across tabs', () => {
     assert.equal(w.logCalls.length, 1, 'log read before the alert');
     assert.equal(a.ui.sounds, 0);
     assert.equal(a.ui.last().watch.bought, 100);
+    await w.clock.advance(150000);
+    assert.equal(w.logCalls.length, 1, 'limit reached: no more log reads');
+    assert.equal(a.ui.sounds, 0);
     w.buys = [shopBuy(t0 - 60000, 731, 99, 110)]; // as if the log had said 99
-    await w.clock.advance(150000); // next log read at 2 min, then the next check alerts
+    a.app.actions.setBought('99'); // set below 100 by hand: checking resumes
+    await w.clock.advance(5000);
     assert.equal(a.ui.sounds, 1);
     assert.equal(a.ui.last().popup.rows[0].canBuy, 1);
   });
@@ -770,6 +774,53 @@ describe('purchase tracking', () => {
     await b.app.start();
     await w2.clock.advance(300000);
     assert.equal(w2.logCalls.length, 0, 'a rejected key stops the log too');
+  });
+
+  test('100 bought from the log: checks and log reads pause until 00:00 TCT', async () => {
+    const w = makeBrowser();
+    w.clock.t = Date.UTC(2026, 10, 27, 22, 0, 0);
+    w.buys = [shopBuy(w.clock.now() - 1000, 1318, 100, 113)];
+    const a = openTab(w, 'A');
+    const b = openTab(w, 'B');
+    await a.app.start();
+    await b.app.start();
+    const checks = w.calls.length;
+    const reads = w.logCalls.length;
+    await w.clock.advance(5000);
+    assert.equal(a.ui.last().today.bought, 100);
+    await w.clock.advance(60 * 60 * 1000);
+    assert.equal(w.calls.length, checks, 'no stock checks');
+    assert.equal(w.logCalls.length, reads, 'no log reads');
+    for (const tab of [a, b]) {
+      const st = tab.ui.last().status;
+      assert.equal(st.limitReached, true);
+      assert.equal(st.rows[0][1], 'Paused: daily limit reached (100 of 100 bought). Resumes at 00:00 TCT');
+      assert.equal(st.rows[2][1], 'after 00:00 TCT (in 59 min)');
+    }
+
+    await w.clock.advance(60 * 60 * 1000); // 00:00:05 on the 28th
+    assert.ok(w.calls.length > checks, 'checks start again after the reset');
+    assert.ok(w.logCalls.length > reads, 'log reads too');
+    assert.equal(a.ui.last().status.limitReached, false);
+    assert.equal(a.ui.last().today.bought, 0);
+  });
+
+  test('100 set by hand pauses at once; setting it below 100 resumes', async () => {
+    const w = makeBrowser();
+    w.logReply = LEVEL_TOO_LOW; // counting by hand
+    const a = openTab(w, 'A');
+    await a.app.start();
+    a.app.actions.setBought('100');
+    await Promise.resolve();
+    assert.equal(a.ui.last().status.limitReached, true, 'status shows the pause without waiting for the next tick');
+    const checks = w.calls.length;
+    await w.clock.advance(300000);
+    assert.equal(w.calls.length, checks);
+
+    a.app.actions.adjustBought(-1); // starts a check at once (not awaited)
+    await new Promise((r) => setImmediate(r)); // let that check finish
+    assert.equal(a.ui.last().status.limitReached, false);
+    assert.ok(w.calls.length > checks, 'checking resumed');
   });
 
   test('the count resets at 00:00 TCT and the new day starts from the log', async () => {

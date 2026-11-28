@@ -10,6 +10,8 @@
 // "You can buy now" uses a fresh count; the count is shown in every tab's Today section.
 // Before each check the leader reads the user's status: when it isn't "Okay" (flying, abroad,
 // hospital, jail, ...), checks and log reads pause, and an open alert goes back to "held".
+// Once today's count reaches 100 (from the log or set by hand), checks and log reads pause
+// until 00:00 TCT, or until the count is set below 100 by hand.
 import {
   decideAlerts, snoozeRecord, dismissRecord, keepTodaysMutes, mergeCatalog, currentCount, dayKey, clampInterval,
   isValidKeyFormat, maskKey, maskSecrets, createLogger, DAILY_LIMIT, DEFAULT_INTERVAL_SEC,
@@ -245,11 +247,13 @@ export function createApp(deps) {
     adjustBought(delta) {
       setBought(boughtToday() + delta);
       refresh();
+      wakeAfterCountChange();
     },
     setBought(input) {
       const n = parseBoughtInput(input);
       if (n !== null) setBought(n);
       refresh();
+      if (n !== null) wakeAfterCountChange();
       return n !== null;
     },
     retryLog() {
@@ -325,6 +329,8 @@ export function createApp(deps) {
     purchases,
     travel,
     onAway,
+    // The stored count is per TCT day, so this turns false by itself at 00:00 TCT.
+    limitReached: () => boughtToday() === DAILY_LIMIT,
     onStatus: (s) => {
       leader = s.leader;
       refresh();
@@ -332,6 +338,12 @@ export function createApp(deps) {
   });
 
   let running = false;
+
+  // Reaching 100, or going back below it, pauses or resumes checking: tick now, so the status
+  // shows it at once instead of at the next heartbeat (up to 5 s later).
+  function wakeAfterCountChange() {
+    if (running) poller.tick();
+  }
 
   return {
     actions,
