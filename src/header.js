@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Shop Stock Monitor
 // @namespace    torn-shop-monitor
-// @version      1.2.0
+// @version      1.2.1
 // @description  Alerts when a watched Torn city shop item is back in stock. Alerts only: never buys or clicks anything.
 // @author       Hummus-Ful
 // @license      MIT
