@@ -1,7 +1,7 @@
 import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp, readSettings, RECORDS_KEY, ALERT_KEY } from '../src/main.js';
+import { createApp, readSettings, isExcludedPage, boot, RECORDS_KEY, ALERT_KEY } from '../src/main.js';
 import { createPlatform } from '../src/platform.js';
 import { createApiClient } from '../src/api.js';
 import { LOCK_KEY } from '../src/leader.js';
@@ -878,4 +878,30 @@ test('the Status section says where the script runs', async () => {
   const a = openTab(w, 'A');
   await a.app.start();
   assert.deepEqual(a.ui.last().status.rows.at(-1), ['Running in', 'Userscript manager (Tampermonkey or Violentmonkey)']);
+});
+
+describe('excluded pages', () => {
+  test('the attack page is excluded, whatever the parameter order', () => {
+    assert.equal(isExcludedPage({ pathname: '/page.php', search: '?sid=attack&user2ID=123456' }), true);
+    assert.equal(isExcludedPage({ pathname: '/page.php', search: '?user2ID=123456&sid=attack' }), true);
+  });
+  test('other pages are not', () => {
+    assert.equal(isExcludedPage({ pathname: '/page.php', search: '?sid=travel' }), false);
+    assert.equal(isExcludedPage({ pathname: '/page.php', search: '?sid=attackLog&ID=1' }), false);
+    assert.equal(isExcludedPage({ pathname: '/profiles.php', search: '?XID=1&sid=attack' }), false);
+    assert.equal(isExcludedPage({ pathname: '/index.php', search: '' }), false);
+    assert.equal(isExcludedPage(undefined), false);
+  });
+  test('boot does nothing on the attack page', () => {
+    const touched = [];
+    const win = new Proxy({ location: { pathname: '/page.php', search: '?sid=attack&user2ID=1' } }, {
+      get(t, k) {
+        if (k in t) return t[k];
+        touched.push(String(k));
+        return undefined;
+      },
+    });
+    assert.equal(boot(win, {}), null);
+    assert.deepEqual(touched, [], 'nothing else on the page is used');
+  });
 });

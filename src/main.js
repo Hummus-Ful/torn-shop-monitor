@@ -383,7 +383,15 @@ export const realClock = {
 };
 
 // win: the page window. gm: GM_* functions (gmFromGlobals()). overrides: used by the dev preview.
+// Pages the script stays off. The header's @exclude covers userscript managers; this check
+// also covers loaders that ignore @exclude (Torn PDA). loc: { pathname, search }.
+export function isExcludedPage(loc) {
+  if (!loc || loc.pathname !== '/page.php') return false;
+  return new URLSearchParams(loc.search || '').get('sid') === 'attack';
+}
+
 export function boot(win, gm, overrides = {}) {
+  if (isExcludedPage(win.location)) return null; // attack page: never run there
   if (win.document.getElementById('tssm-root')) return null; // already running in this page
   const platform = overrides.platform || createPlatform({ window: win, localStorage: win.localStorage, sessionStorage: win.sessionStorage, ...gm });
   const log = createLogger(() => platform.key.get());

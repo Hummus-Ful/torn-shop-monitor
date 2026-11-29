@@ -358,6 +358,11 @@ joins them into one file and removes the `import`/`export` lines.
   `active` class, which made its entry look like the current page.
 
 ## Gotchas
+- **The script stays off the attack page** (`page.php?sid=attack&user2ID=...`). The header's
+  `@exclude https://www.torn.com/page.php?sid=attack*` covers userscript managers; `boot()` also
+  returns at once there (`isExcludedPage()` in `src/main.js`), because Torn PDA may not honour
+  `@exclude`, and the check works whatever order the URL parameters are in. `@exclude` (a glob)
+  is used rather than `@exclude-match`, as managers treat `?query` in match patterns differently.
 - **Torn's mobile menu selector** `#fly-out-panel [class*="areasMobile"]` came from the Fortie
   script (the saved torn.com page was desktop only); the Torn PDA live check (1.1) confirmed the
   row shows there. If Torn's markup changes, the row won't show there; update the selector in
