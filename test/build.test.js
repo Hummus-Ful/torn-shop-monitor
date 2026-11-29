@@ -13,7 +13,7 @@ describe('built userscript', () => {
     assert.ok(built.code.startsWith('// ==UserScript=='));
     assert.match(built.code, new RegExp('^// @version {6}' + pkg.version.replace(/\./g, '\\.') + '$', 'm'));
     for (const line of [
-      '@match        https://www.torn.com/*', '@connect      api.torn.com', '@grant        GM_xmlhttpRequest', '@noframes',
+      '@match        https://www.torn.com/*', '@exclude      https://www.torn.com/page.php?sid=attack*', '@connect      api.torn.com', '@grant        GM_xmlhttpRequest', '@noframes',
       // Greasy Fork: license and author; the namespace must not change, or managers install a second copy.
       '@license      MIT', '@author       Hummus-Ful', '@namespace    torn-shop-monitor',
     ]) {

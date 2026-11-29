@@ -6,6 +6,7 @@
 // @author       Hummus-Ful
 // @license      MIT
 // @match        https://www.torn.com/*
+// @exclude      https://www.torn.com/page.php?sid=attack*
 // @run-at       document-end
 // @noframes
 // @connect      api.torn.com
