@@ -187,7 +187,7 @@ The key lives only in the user's own browser's userscript storage (or in Torn PD
 
 **Panel contents**
 
-- Opened from a "Shop Monitor" row in Torn's sidebar menu (since 1.1; a floating button only where there is no sidebar) and, on desktop, from the Tampermonkey menu.
+- Opened from a "Shop Monitor" row in Torn's sidebar menu (since 1.1; the floating button was removed after 1.2.1) and, on desktop, from the Tampermonkey menu.
 - **Status:** last check, next check, leader tab yes/no, calls in the last 60 s, last error.
 - **Watch list:** search box, items grouped by shop with stock and price from the last check, an on/off switch and optional min stock per item.
 - **Today:** bought X of 100, − / + / Set to…, time until reset.

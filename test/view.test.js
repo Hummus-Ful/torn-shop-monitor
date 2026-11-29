@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   esc, formatNumber, formatMoney, formatAgo, formatIn, updateWatchList, parseBoughtInput, parseWholeNumber,
   searchTokens, itemStatus, buildWatchGroups, buildAlertRows, buildStatus, buildToday,
-  renderStatus, renderTravelPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup, clampPosition, STYLES,
+  renderStatus, renderTravelPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup, STYLES,
 } from '../src/view.js';
 import { ITEMS, CITY_MAP_URL } from '../src/catalog.js';
 
@@ -291,18 +291,6 @@ describe('panel sections', () => {
     const pda = renderKey({ editable: false, masked: '', warning: 'No API key set in Torn PDA' });
     assert.ok(!pda.includes('<input'));
     assert.ok(pda.includes('Torn PDA'));
-  });
-});
-
-describe('floating button position', () => {
-  const vp = { width: 1000, height: 800 };
-  test('default: right edge, 40% down', () => {
-    assert.deepEqual(clampPosition(null, vp), { x: 944, y: 320 });
-  });
-  test('kept on screen', () => {
-    assert.deepEqual(clampPosition({ x: -50, y: 5000 }, vp), { x: 8, y: 744 });
-    assert.deepEqual(clampPosition({ x: 300.4, y: 200.6 }, vp), { x: 300, y: 201 });
-    assert.deepEqual(clampPosition({ x: 900, y: 700 }, { width: 375, height: 600 }), { x: 319, y: 544 });
   });
 });
 

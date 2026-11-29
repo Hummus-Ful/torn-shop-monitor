@@ -6,7 +6,7 @@
 // It is built from EMPTY copies of a Torn row's own elements
 // (row > areaRow > link > icon wrap + name), so it gets Torn's look in light and dark mode
 // without copying any of Torn's content. Torn redraws the sidebar (React), so the row is put
-// back by a watcher. If no row can be shown, the floating button stays as a fallback.
+// back by a watcher.
 //
 // The pure helpers below are tested in Node; createSidebarEntry() needs a real DOM.
 
@@ -42,12 +42,6 @@ export function badgeFor(vm) {
   if (n > 0) return { text: String(n), kind: 'alert', title: n === 1 ? '1 item back in stock' : n + ' items back in stock' };
   if (vm && vm.status && vm.status.stopped) return { text: '!', kind: 'stopped', title: 'Checking has stopped: open Shop Monitor' };
   return { text: '', kind: '', title: '' };
-}
-
-// The floating button is only needed when no sidebar row can be reached: a visible desktop
-// row, or a row in the mobile menu (that menu is hidden until opened, but it is reachable).
-export function needsFab(rows) {
-  return !rows.some((r) => r.connected && (r.kind === 'mobile' || r.visible));
 }
 
 // Our own shop icon (awning + door), filled with Torn's own icon gradient when the page has it.
@@ -114,15 +108,14 @@ function buildRow(doc, template, kind, fill) {
   return { row, link: a, badge };
 }
 
-// opts = { document, window, onClick(), onChange() }
-// Returns { ensure(), setBadge(b), setExpanded(on), needsFab(), start(), stop() }.
-export function createSidebarEntry({ document: doc, window: win, onClick, onChange }) {
+// opts = { document, window, onClick() }
+// Returns { ensure(), setBadge(b), setExpanded(on), start(), stop() }.
+export function createSidebarEntry({ document: doc, window: win, onClick }) {
   let badge = { text: '', kind: '', title: '' };
   let expanded = false;
   let observer = null;
   let timer = null;
   let repair = null;
-  let lastNeedsFab = null;
 
   const rows = () => Array.from(doc.querySelectorAll('[' + ROW_ATTR + ']'));
 
@@ -168,16 +161,6 @@ export function createSidebarEntry({ document: doc, window: win, onClick, onChan
         applyState(built.row);
       }
     }
-    const now = needsFab(rows().map((r) => ({
-      kind: r.getAttribute(ROW_ATTR),
-      connected: r.isConnected !== false,
-      visible: r.getClientRects().length > 0,
-    })));
-    if (now !== lastNeedsFab) {
-      lastNeedsFab = now;
-      if (onChange) onChange();
-    }
-    return !now;
   }
 
   function setBadge(b) {
@@ -219,5 +202,5 @@ export function createSidebarEntry({ document: doc, window: win, onClick, onChan
     win.removeEventListener('resize', queue);
   }
 
-  return { ensure, setBadge, setExpanded, needsFab: () => lastNeedsFab !== false, start, stop };
+  return { ensure, setBadge, setExpanded, start, stop };
 }

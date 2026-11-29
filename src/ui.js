@@ -1,10 +1,10 @@
-// DOM layer: sidebar row, floating button (fallback), panel, alert popup, sound, title flash.
+// DOM layer: sidebar row, panel, alert popup, sound, title flash.
 // It only puts HTML from src/view.js on the page and forwards user actions to the app.
 // On Torn's page it only adds its own row to the sidebar menu (src/sidebar.js); it never
 // clicks, fills in or reads anything else there.
 import {
   STYLES, renderStatus, renderTravelPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup,
-  buildWatchGroups, clampPosition,
+  buildWatchGroups,
 } from './view.js';
 import { createSidebarEntry, badgeFor } from './sidebar.js';
 
@@ -31,7 +31,6 @@ const SECTION_BODY = {
 };
 
 export const SHELL =
-  '<button type="button" class="tssm-fab" aria-label="Shop Monitor" title="Shop Monitor (drag to move)">Shop</button>' +
   '<div class="tssm-backdrop" hidden></div>' +
   '<div class="tssm-panel" role="dialog" aria-modal="true" aria-label="Shop Monitor" hidden>' +
   '<div class="tssm-panel-head"><div class="tssm-brand"><span class="tssm-logo" aria-hidden="true">TS</span><h3>Shop Monitor</h3></div>' +
@@ -64,7 +63,6 @@ export function createUi({ document: doc, window: win, actions }) {
   root.innerHTML = SHELL;
   doc.body.appendChild(root);
 
-  const fab = root.querySelector('.tssm-fab');
   const panel = root.querySelector('.tssm-panel');
   const backdrop = root.querySelector('.tssm-backdrop');
   let opener = null; // element that had focus before the panel opened; focus returns to it
@@ -100,12 +98,10 @@ export function createUi({ document: doc, window: win, actions }) {
   function render(vm) {
     lastVm = vm;
     const html = renderPopup(vm.popup);
-    fab.classList.toggle('tssm-has-alert', !!html);
     sidebar.setBadge(badgeFor(vm));
     setPart('popup', popup, html, false);
     popup.hidden = !html;
     if (vm.alertIsNew && doc.hidden) startFlash();
-    if (!pos) place();
     renderPanel(false);
   }
 
@@ -287,72 +283,9 @@ export function createUi({ document: doc, window: win, actions }) {
     Promise.resolve(actions.saveKey(value)).then(() => renderPanel(true));
   }
 
-  // ---- Sidebar row: opens the panel. The floating button is only the fallback ------------
-  // for pages where no sidebar row can be reached (src/sidebar.js decides).
-  const sidebar = createSidebarEntry({ document: doc, window: win, onClick: togglePanel, onChange: updateFab });
-  function updateFab() {
-    fab.hidden = !sidebar.needsFab();
-  }
-
-  // ---- Floating button: click opens the panel, drag moves it -------------------------
-  // userPos is where the user put the button; pos is that position kept on screen.
-  // A page can report a 0 x 0 window while it is still loading or hidden: then the
-  // button keeps its CSS default spot until a real size is known.
-  const viewport = () => ({ width: win.innerWidth || 0, height: win.innerHeight || 0 });
-  let userPos = actions.getButtonPos();
-  let pos = null;
-  let drag = null;
-  let suppressClick = false;
-
-  function place() {
-    const vp = viewport();
-    if (vp.width < 100 || vp.height < 100) return;
-    pos = clampPosition(userPos, vp);
-    fab.style.right = 'auto';
-    fab.style.left = pos.x + 'px';
-    fab.style.top = pos.y + 'px';
-  }
-  place();
-
-  fab.addEventListener('pointerdown', (e) => {
-    const r = fab.getBoundingClientRect();
-    drag = { sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };
-    try {
-      fab.setPointerCapture(e.pointerId);
-    } catch {
-      /* ignore */
-    }
-  });
-  fab.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    const dx = e.clientX - drag.sx;
-    const dy = e.clientY - drag.sy;
-    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
-    drag.moved = true;
-    userPos = { x: drag.ox + dx, y: drag.oy + dy };
-    place();
-  });
-  fab.addEventListener('pointerup', () => {
-    if (drag && drag.moved && pos) {
-      userPos = pos;
-      actions.setButtonPos(pos);
-      suppressClick = true;
-    }
-    drag = null;
-  });
-  fab.addEventListener('pointercancel', () => {
-    drag = null;
-  });
-  fab.addEventListener('click', () => {
-    if (suppressClick) {
-      suppressClick = false;
-      return;
-    }
-    togglePanel();
-  });
-  win.addEventListener('resize', place);
+  // ---- Sidebar row: opens the panel -------------------------------------------------
+  const sidebar = createSidebarEntry({ document: doc, window: win, onClick: togglePanel });
   sidebar.start();
-  updateFab();
 
   return { render, playSound, openPanel, closePanel, openUrl, root };
 }

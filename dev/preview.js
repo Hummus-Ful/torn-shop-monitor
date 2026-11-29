@@ -183,7 +183,7 @@ document.getElementById('otherrow').addEventListener('click', () => {
 });
 document.getElementById('nosidebar').addEventListener('click', () => {
   document.getElementById('sidebarroot').innerHTML = '';
-  log('Fake sidebar removed: the floating button should appear');
+  log('Fake sidebar removed: no Shop Monitor row (open the panel from the Tampermonkey menu)');
 });
 document.getElementById('reset').addEventListener('click', () => {
   window.tssmApp && window.tssmApp.stop();
