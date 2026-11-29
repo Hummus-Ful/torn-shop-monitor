@@ -5,7 +5,6 @@ import { computeAmounts, currentCount, dayKey, formatDuration, isStale, itemKey,
 import { shopLink } from './catalog.js';
 
 export const MOBILE_MAX_WIDTH = 600;
-export const FAB_SIZE = 48;
 
 // ---------------------------------------------------------------------------
 // Formatting
@@ -407,19 +406,6 @@ export function renderPopup(vm) {
 }
 
 // ---------------------------------------------------------------------------
-// Floating button position
-
-// Keeps the button fully on screen. pos: {x, y} in px from the top left, or null.
-export function clampPosition(pos, viewport, size = FAB_SIZE) {
-  const margin = 8;
-  const maxX = Math.max(margin, viewport.width - size - margin);
-  const maxY = Math.max(margin, viewport.height - size - margin);
-  // Default: right edge, 40% down (above where the mobile alert panel starts).
-  const p = pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) ? pos : { x: maxX, y: Math.round(viewport.height * 0.4) };
-  return { x: Math.min(maxX, Math.max(margin, Math.round(p.x))), y: Math.min(maxY, Math.max(margin, Math.round(p.y))) };
-}
-
-// ---------------------------------------------------------------------------
 // Midnight Cyan palette (Design A): the panel is dark navy in both Torn light and dark mode.
 // Cyan is for the selected tab, primary buttons and watched in-stock items; text on cyan is navy.
 // Styles. Everything is scoped under #tssm-root with tssm- class names, except the few rules
@@ -433,10 +419,6 @@ export const STYLES = `
   --tssm-btn: #1f2f4a; --tssm-card: #22344f;
   font: 14px/1.4 Inter, system-ui, Arial, Helvetica, sans-serif; color: var(--tssm-fg); }
 #tssm-root * { box-sizing: border-box; }
-#tssm-root .tssm-fab { position: fixed; right: 8px; top: 40%; z-index: 2147483002; width: 48px; height: 48px; border-radius: 50%;
-  border: 1px solid var(--tssm-line); background: var(--tssm-bg); color: var(--tssm-fg); font-weight: bold;
-  box-shadow: 0 2px 6px rgba(0,0,0,.3); cursor: pointer; touch-action: none; user-select: none; padding: 0; }
-#tssm-root .tssm-fab.tssm-has-alert { background: var(--tssm-accent); color: var(--tssm-accent-fg); }
 #tssm-root .tssm-panel, #tssm-root .tssm-popup { position: fixed; z-index: 2147483001; background: var(--tssm-bg);
   color: var(--tssm-fg); border: 1px solid var(--tssm-line); border-radius: 20px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
 #tssm-root .tssm-backdrop { position: fixed; inset: 0; z-index: 2147483000; background: rgba(10,18,32,.55);
@@ -521,6 +503,5 @@ export const STYLES = `
   #tssm-root .tssm-section h2 { font-size: 20px; }
   #tssm-root .tssm-tiles { grid-template-columns: minmax(0, 1fr); }
   #tssm-root .tssm-popup, #tssm-root.tssm-panel-open .tssm-popup { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 70vh; border-radius: 12px 12px 0 0; }
-  #tssm-root.tssm-panel-open .tssm-fab { display: none; }
 }
 `;

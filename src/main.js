@@ -307,12 +307,6 @@ export function createApp(deps) {
       if (travel) travel.reset();
       refresh();
     },
-    setButtonPos(pos) {
-      S.set('buttonPos', pos);
-    },
-    getButtonPos() {
-      return S.get('buttonPos', null);
-    },
     refresh: () => refresh(),
   };
 

@@ -1,7 +1,7 @@
 import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanClasses, pickTemplateIndex, badgeFor, needsFab, iconSvg, MENUS } from '../src/sidebar.js';
+import { cleanClasses, pickTemplateIndex, badgeFor, iconSvg, MENUS } from '../src/sidebar.js';
 
 // Row descriptions as in Torn's "Areas" menu (from a saved torn.com page): a header, a
 // TornTools notice, then nav-... rows; TornTools/other scripts add rows at the end.
@@ -36,14 +36,6 @@ describe('sidebar row', () => {
     assert.deepEqual(badgeFor({ popup: { rows: [] }, status: { stopped: true } }).text, '!');
     assert.equal(badgeFor({ popup: { rows: [] }, status: { stopped: false } }).text, '');
     assert.equal(badgeFor(null).text, '');
-  });
-
-  test('floating button only when no row can be reached', () => {
-    assert.equal(needsFab([]), true);
-    assert.equal(needsFab([{ kind: 'desktop', connected: true, visible: false }]), true, 'hidden desktop sidebar');
-    assert.equal(needsFab([{ kind: 'desktop', connected: true, visible: true }]), false);
-    assert.equal(needsFab([{ kind: 'mobile', connected: true, visible: false }]), false, 'closed mobile menu is reachable');
-    assert.equal(needsFab([{ kind: 'mobile', connected: false, visible: false }]), true);
   });
 
   test('icon uses the given fill; menus are found by partial class names', () => {

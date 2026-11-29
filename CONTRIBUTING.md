@@ -205,7 +205,7 @@ src/travel.js       status (/v2/user/basic): parsing, pause planning, the shared
 src/leader.js       leader-tab lock, shared state, polling loop
 src/view.js         pure view logic: panel/popup data, HTML strings, styles (tested in Node)
 src/sidebar.js      "Shop Monitor" row in Torn's sidebar menu (desktop and mobile), badge, watcher
-src/ui.js           DOM layer: sidebar row, fallback floating button, panel, popup, sound, title flash
+src/ui.js           DOM layer: sidebar row, panel, popup, sound, title flash
 src/main.js         createApp() wiring (tested with a fake UI) and boot() for the browser
 scripts/gen-catalog.mjs   catalog generator
 scripts/ascii-escape.mjs  rewrites non-ASCII characters as \u escapes
@@ -347,9 +347,11 @@ joins them into one file and removes the `import`/`export` lines.
   Fortie) add later may end up below it; that's fine. Keeping it last by moving it back was tried
   and dropped: it moved too much, and two scripts that both force "last" keep swapping places.
   After a redraw the row is appended again, so it is at the end again then.
-- **Fallback floating button.** It shows only when no row can be reached: no visible desktop row
-  and no row in the mobile menu (that menu is hidden until opened but counts as reachable). Its
-  drag and saved position work as before.
+- **No floating button (removed after 1.2.1).** Until then a draggable floating button showed
+  where no sidebar row could be reached. The sidebar row covers desktop and mobile (Torn PDA
+  included), so it was removed. Where no row can be shown, the panel opens from the
+  Tampermonkey menu on desktop; alert popups still show on every page. A `buttonPos` value saved
+  by older versions is left in storage and not used.
 - **Approach cross-checked** against a saved torn.com page (desktop, dark mode) and the
   "-Fortie- Torn Enhancement Suite" script on Greasy Fork, which does the same (that script has no
   license, so only the approach was used, no code). Unlike it, we don't copy the Home row's
@@ -358,8 +360,8 @@ joins them into one file and removes the `import`/`export` lines.
 ## Gotchas
 - **Torn's mobile menu selector** `#fly-out-panel [class*="areasMobile"]` came from the Fortie
   script (the saved torn.com page was desktop only); the Torn PDA live check (1.1) confirmed the
-  row shows there. If Torn's markup changes, the fallback button appears, so the panel can always
-  be opened.
+  row shows there. If Torn's markup changes, the row won't show there; update the selector in
+  `src/sidebar.js` (`MENUS`).
 
 - **`\u` escapes written by Claude Code's file tool were turned into the real characters**
   (`…` became `...` as one character, `×` became a multiplication sign). The source looked
@@ -368,9 +370,6 @@ joins them into one file and removes the `import`/`export` lines.
   and run `scripts/ascii-escape.mjs` after writing source with escapes. It happened again in
   milestone 8 (a curly apostrophe in `src/purchases.js` and `src/view.js`); the ASCII test caught
   it at once.
-- **A page can report a 0 x 0 window** while it loads or while it is hidden. The floating button
-  then keeps its CSS default spot (right edge, 40% down) until a real size is known; otherwise it
-  would be clamped into the top-left corner.
 - **Sound needs a user interaction in the leader tab.** Browsers block audio until the user has
   clicked or tapped that page once. Normal use of Torn counts; **Test sound** also unlocks it.
 
