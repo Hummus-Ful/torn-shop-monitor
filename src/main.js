@@ -13,7 +13,7 @@
 // Once today's count reaches 100 (from the log or set by hand), checks and log reads pause
 // until 00:00 TCT, or until the count is set below 100 by hand.
 import {
-  decideAlerts, snoozeRecord, dismissRecord, keepTodaysMutes, mergeCatalog, currentCount, dayKey, clampInterval,
+  decideAlerts, snoozeRecord, dismissRecord, keepUserHolds, mergeCatalog, currentCount, dayKey, clampInterval,
   isValidKeyFormat, maskKey, maskSecrets, createLogger, DAILY_LIMIT, DEFAULT_INTERVAL_SEC,
 } from './core.js';
 import { catalogItems } from './catalog.js';
@@ -27,6 +27,10 @@ import { createUi } from './ui.js';
 
 export const RECORDS_KEY = 'tssm.records';
 export const ALERT_KEY = 'tssm.alert';
+// When a Torn page with the script last ran (any tab, leader or not). Written every 10 s and
+// when leaving a page, so moving to another Torn page isn't mistaken for Torn being closed.
+export const SEEN_KEY = 'tssm.seen';
+export const SEEN_REFRESH_MS = 10 * 1000;
 export const KEY_TEST_COOLDOWN_MS = 5000;
 
 const validEntry = (e) => e && Number.isFinite(e.itemId) && Number.isFinite(e.shopId);
@@ -70,15 +74,26 @@ export function createApp(deps) {
   let keyMessage = null;
   let lastKeyTestAt = -Infinity;
 
-  // Torn was closed (no live tab holds the lock): forget old alert states, so items that came
-  // back in stock meanwhile alert on the first check. With another tab open, keep them.
-  // Items dismissed for the day stay muted until 00:00 TCT either way.
+  // Torn was closed (no live lock, and no Torn page seen in the last 25 s): forget old alert
+  // states, so items that came back in stock meanwhile alert on the first check. Moving to
+  // another Torn page, or another tab being open, keeps them.
+  // Snoozes and items dismissed for the day are kept either way, until they run out.
+  const startedAt = clock.now();
+  const recent = (t) => typeof t === 'number' && Number.isFinite(t) && startedAt - t <= LOCK_STALE_MS;
   const existing = lock.read();
-  if (!existing || clock.now() - existing.time > LOCK_STALE_MS) {
-    const mutes = keepTodaysMutes(readJson(storage, RECORDS_KEY), clock.now());
-    if (Object.keys(mutes).length) writeJson(storage, RECORDS_KEY, mutes);
+  if (!recent(existing && existing.time) && !recent(Number(storage.getItem(SEEN_KEY)))) {
+    const holds = keepUserHolds(readJson(storage, RECORDS_KEY), startedAt);
+    if (Object.keys(holds).length) writeJson(storage, RECORDS_KEY, holds);
     else storage.removeItem(RECORDS_KEY);
     storage.removeItem(ALERT_KEY);
+  }
+
+  let lastSeenWrite = -Infinity;
+  function markSeen(force) {
+    const t = clock.now();
+    if (!force && t - lastSeenWrite < SEEN_REFRESH_MS) return;
+    lastSeenWrite = t;
+    storage.setItem(SEEN_KEY, String(t));
   }
 
   const allItems = () => mergeCatalog(catalog, S.get('extras', []), null).items;
@@ -327,6 +342,7 @@ export function createApp(deps) {
     limitReached: () => boughtToday() === DAILY_LIMIT,
     onStatus: (s) => {
       leader = s.leader;
+      markSeen(false);
       refresh();
     },
   });
@@ -348,9 +364,12 @@ export function createApp(deps) {
       running = true;
       return poller.start();
     },
+    // Leaving the page: release the lock (another tab takes over at once) and note the time,
+    // so the next Torn page knows Torn wasn't closed.
     stop: () => {
       running = false;
       poller.stop();
+      markSeen(true);
     },
     // A page coming back from the background (phones pause it): one heartbeat now instead of
     // up to 5 s later. Takes over a stale lock and checks if due; never checks early.
@@ -404,7 +423,8 @@ export function boot(win, gm, overrides = {}) {
     createUi: (actions) => createUi({ document: win.document, window: win, actions }),
   });
   win.addEventListener('storage', (e) => {
-    if (!e.key || e.key.startsWith('tssm.')) app.refresh();
+    // The "seen" heartbeat changes nothing on screen: no refresh for it.
+    if (!e.key || (e.key.startsWith('tssm.') && e.key !== SEEN_KEY)) app.refresh();
   });
   // Leaving the page releases the lock so another tab takes over at once.
   // A page restored from the back/forward cache starts again.

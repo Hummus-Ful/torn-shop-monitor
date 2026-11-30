@@ -24,6 +24,7 @@ green and open a pull request.
 | 1.1 Sidebar entry | Done: built, tested, checked in the dev preview. Live check passed (2026-11-28, v1.1.0-rc.2 from Greasy Fork) on desktop (Tampermonkey) and Torn PDA: row at the end of the Areas list, opens the panel, badge, dark mode, works next to TornTools and T.E.S. Released as v1.1.0 |
 | 1.2 Travel detection, panel redesign | Built, tested; checked in the dev preview. Status from `/v2/user/basic` before each check; not "Okay" pauses checking. Panel in the Midnight Cyan design (Design A): header with a travel status pill, side nav with one section at a time, fixed size in the middle of the screen (full screen on phones). Live check started 2026-11-28 (desktop, Tampermonkey, local build): status shows **Traveling** during a real flight (step 3); the rest of the travel check is still open. Released as v1.2.0 (2026-11-28, without a release candidate); the new panel is not yet checked on live Torn |
 | 1.2.1 Daily limit pause | Built, tested; checked in the dev preview. At 100 of 100 bought (from the log or set by hand), no stock checks or log reads until 00:00 TCT; setting the count below 100 resumes at once. A leftover idle status (Paused, daily limit) now clears as soon as its reason ends, not at the next check. Released as v1.2.1 (2026-11-28); not yet checked on live Torn |
+| 1.2.2 Snooze survives page changes | Built, tested. Moving to another Torn page no longer counts as Torn being closed (new `tssm.seen` time), so a snooze or an alert already shown isn't repeated; a running snooze is also kept when Torn really was closed. Not yet checked on live Torn |
 
 ## Install a local build
 
@@ -258,11 +259,13 @@ joins them into one file and removes the `import`/`export` lines.
   broken status check would look exactly like "you are Okay".
 - **No cap on long pauses.** A revive, jail bust or early return isn't seen until `until` (or 5
   min) is reached; **I'm back: check now** asks at once.
-- **Snooze** silences an item for 10 minutes, then alerts again if it is still in stock.
+- **Snooze** silences an item for 10 minutes, then alerts again if it is still in stock. Moving to
+  another Torn page, or closing and reopening Torn, doesn't end it (until 1.2.1 it did: the new
+  page cleared old alert states, snooze included, and the alert came back on the first check).
   **Dismiss for the day** (or the popup's ×, for every item in it) mutes the item until 00:00 TCT
   and cancels any snooze. Restocks, dips below min stock and missing readings don't undo it, and
-  neither does closing and reopening Torn (today's mutes are kept when old alert states are
-  cleared). After 00:00 TCT the item alerts on the first check if it is in stock.
+  neither does closing and reopening Torn (today's mutes and running snoozes are kept when old
+  alert states are cleared). After 00:00 TCT the item alerts on the first check if it is in stock.
   Why: before, Dismiss lasted only until the next sold-out-and-back cycle, so one reading below
   min stock (a dip, or an API hiccup) brought the alert back over and over.
 - **Shared schedule.** The next check time, backoff count and stop reason live in shared
@@ -273,9 +276,13 @@ joins them into one file and removes the `import`/`export` lines.
   to shared `localStorage`; every Torn tab shows the popup from there. The beep and the system
   notification come from the leader tab only, so they happen once. Snooze or Dismiss in any tab
   applies everywhere.
-- **"Torn was closed" means no live leader lock.** When a page loads and no tab holds a fresh lock,
-  old alert states are cleared so items already in stock alert again (switchable). With another
-  Torn tab open, they are kept, so opening a second tab doesn't repeat alerts.
+- **"Torn was closed" means no live leader lock and no Torn page seen for 25 s.** Every tab writes
+  the time to `tssm.seen` every 10 s and when it leaves a page (the leader lock alone isn't
+  enough: leaving a page releases it, and only the leader writes it). When a page loads with
+  neither one fresh, old alert states are cleared so items already in stock alert again
+  (switchable). Moving to another Torn page, or another Torn tab being open, keeps them, so
+  neither repeats alerts. Why: until 1.2.1 only the lock was checked, so every page change in
+  the leader tab counted as Torn being closed, and a snooze or an alert already shown came back.
 - **Sold-out items leave the popup** on the next check. The popup is never shown for stock older
   than 2 minutes as "In stock now"; it says "Stock when checked" instead.
 - **Key check on save:** format first (no call), then one test call, and at most one test every

@@ -13,7 +13,7 @@ import {
   snoozeRecord,
   dismissRecord,
   isMuted,
-  keepTodaysMutes,
+  keepUserHolds,
   isStale,
   hasActiveWatch,
   clampInterval,
@@ -253,7 +253,7 @@ describe('decideAlerts', () => {
     assert.equal(r.alerts.length, 0, 'and it alerts once, as usual');
   });
 
-  test('isMuted and keepTodaysMutes', () => {
+  test('isMuted and keepUserHolds', () => {
     const muted = dismissRecord({ state: 'in', notified: false, snoozeUntil: 0 }, T0);
     assert.equal(isMuted(muted, T0), true);
     assert.equal(isMuted(muted, Date.UTC(2026, 10, 28, 0, 0, 0)), false);
@@ -262,9 +262,25 @@ describe('decideAlerts', () => {
       a: muted,
       b: { state: 'in', notified: true, snoozeUntil: 0 },
       c: { ...muted, mutedDay: '2026-11-26' },
+      d: snoozeRecord({ state: 'in', notified: true, snoozeUntil: 0 }, T0 - 60000),
+      e: snoozeRecord({ state: 'in', notified: true, snoozeUntil: 0 }, T0 - SNOOZE_MS),
+      f: null,
     };
-    assert.deepEqual(keepTodaysMutes(records, T0), { a: { mutedDay: '2026-11-27' } });
-    assert.deepEqual(keepTodaysMutes(null, T0), {});
+    assert.deepEqual(keepUserHolds(records, T0), {
+      a: { mutedDay: '2026-11-27' },
+      d: { snoozeUntil: T0 - 60000 + SNOOZE_MS },
+    });
+    assert.deepEqual(keepUserHolds(null, T0), {});
+  });
+
+  test('a kept snooze still holds the alert, then lets it through', () => {
+    const data = withStock(loadFixture(), 113, 1318, 640);
+    const records = keepUserHolds({ '113:1318': snoozeRecord({ state: 'in', notified: true }, T0) }, T0 + 1000);
+    let r = run(data, records, { now: T0 + 60000 });
+    assert.equal(r.alerts.length, 0);
+    assert.deepEqual(r.held, [{ key: '113:1318', reason: 'snoozed' }]);
+    r = run(data, r.records, { now: T0 + SNOOZE_MS });
+    assert.equal(r.alerts.length, 1);
   });
 
   test('daily limit reached: no alert, held as limitReached', () => {
