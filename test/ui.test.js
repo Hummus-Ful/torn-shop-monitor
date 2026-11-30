@@ -32,9 +32,9 @@ describe('panel shell', () => {
     }
   });
 
-  test('header has the logo, title, travel pill and close button', () => {
+  test('header has the logo, title, script status pill and close button', () => {
     assert.ok(SHELL.includes('<span class="tssm-logo" aria-hidden="true">TS</span><h3>Shop Monitor</h3>'));
-    assert.ok(SHELL.includes('Travel status</span><span data-part="travel"></span>'));
+    assert.ok(SHELL.includes('Script status</span><span data-part="pill"></span>'));
     assert.ok(SHELL.includes('data-action="close-panel"'));
   });
 

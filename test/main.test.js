@@ -1,7 +1,7 @@
 import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp, readSettings, isExcludedPage, boot, RECORDS_KEY, ALERT_KEY } from '../src/main.js';
+import { createApp, readSettings, isExcludedPage, boot, countSnoozed, RECORDS_KEY, ALERT_KEY, SEEN_KEY } from '../src/main.js';
 import { createPlatform } from '../src/platform.js';
 import { createApiClient } from '../src/api.js';
 import { LOCK_KEY } from '../src/leader.js';
@@ -156,6 +156,35 @@ describe('alert flow across tabs', () => {
     await w.clock.advance(60000);
     assert.equal(a.ui.sounds, 2);
     assert.equal(a.ui.last().popup.rows.length, 1);
+  });
+
+  test('status pill: OK, Snoozed while an item is snoozed (every tab), OK again after', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    const b = openTab(w, 'B');
+    w.glue = 640;
+    await a.app.start();
+    await b.app.start();
+    assert.equal(a.ui.last().status.pill.code, 'ok');
+    b.app.actions.snooze(GLUE);
+    assert.equal(b.ui.last().status.pill.code, 'snoozed');
+    await w.clock.advance(5000);
+    assert.equal(a.ui.last().status.pill.code, 'snoozed');
+    await w.clock.advance(10 * 60000);
+    assert.equal(a.ui.last().status.pill.code, 'ok');
+    assert.equal(b.ui.last().status.pill.code, 'ok');
+  });
+
+  test('countSnoozed: running snoozes of watched, switched-on items only', () => {
+    const now = 1000;
+    const records = { '1:1': { snoozeUntil: 2000 }, '1:2': { snoozeUntil: 500 }, '1:3': { snoozeUntil: 2000 }, '1:4': { snoozeUntil: 2000 } };
+    const list = [
+      { shopId: 1, itemId: 1, enabled: true },
+      { shopId: 1, itemId: 2, enabled: true },
+      { shopId: 1, itemId: 3, enabled: false },
+    ];
+    assert.equal(countSnoozed(records, list, now), 1);
+    assert.equal(countSnoozed(null, list, now), 0);
   });
 
   test('dismiss all', async () => {
@@ -463,6 +492,84 @@ describe('fresh start', () => {
     await a.app.start();
     assert.equal(a.ui.sounds, 0, 'Glue is in stock but was dismissed today');
     assert.equal(a.ui.last().popup.rows.length, 0);
+  });
+
+  test('Torn was closed: a snooze that has not run out is kept', async () => {
+    const w = makeBrowser();
+    w.glue = 640;
+    const until = w.clock.now() + 5 * 60000;
+    w.localStorage.setItem(RECORDS_KEY, JSON.stringify({ [GLUE]: { state: 'in', notified: false, snoozeUntil: until } }));
+    w.localStorage.setItem(SEEN_KEY, String(w.clock.now() - 60000));
+    const a = openTab(w, 'A');
+    assert.deepEqual(JSON.parse(w.localStorage.getItem(RECORDS_KEY)), { [GLUE]: { snoozeUntil: until } });
+    await a.app.start();
+    assert.equal(a.ui.sounds, 0, 'still snoozed');
+    await w.clock.advance(5 * 60000);
+    assert.equal(a.ui.sounds, 1, 'snooze ran out, still in stock');
+  });
+
+  test('snooze survives moving to another Torn page (one tab)', async () => {
+    const w = makeBrowser();
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(a.ui.sounds, 1);
+    a.app.actions.snooze(GLUE);
+    await w.clock.advance(20000);
+    a.app.stop(); // pagehide: the lock is released
+    assert.equal(w.localStorage.getItem(LOCK_KEY), null);
+    await w.clock.advance(2000);
+    const a2 = openTab(w, 'A2'); // the next page loads
+    await a2.app.start();
+    await w.clock.advance(8 * 60000);
+    assert.equal(a2.ui.sounds, 0, 'no alert while snoozed');
+    assert.equal(a2.ui.last().popup.rows.length, 0);
+    await w.clock.advance(2 * 60000);
+    assert.equal(a2.ui.sounds, 1, 'back after 10 minutes if still in stock');
+    assert.equal(a2.ui.last().popup.rows.length, 1);
+  });
+
+  test('snooze in one tab survives the leader tab moving to another page', async () => {
+    const w = makeBrowser();
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    const b = openTab(w, 'B');
+    await a.app.start();
+    await b.app.start();
+    b.app.actions.snooze(GLUE);
+    await w.clock.advance(10000);
+    a.app.stop();
+    const a2 = openTab(w, 'A2');
+    await a2.app.start();
+    await w.clock.advance(5 * 60000);
+    assert.equal(a2.ui.sounds + b.ui.sounds, 0);
+    assert.equal(b.ui.last().popup.rows.length, 0);
+  });
+
+  test('moving to another Torn page: an alert already shown stays, with no new sound', async () => {
+    const w = makeBrowser();
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(a.ui.sounds, 1);
+    a.app.stop();
+    const a2 = openTab(w, 'A2');
+    await a2.app.start();
+    await w.clock.advance(5 * 60000);
+    assert.equal(a2.ui.sounds, 0);
+    assert.equal(a2.ui.last().popup.rows.length, 1, 'the open alert is still shown');
+  });
+
+  test('the seen time is written while running and when leaving a page', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(Number(w.localStorage.getItem(SEEN_KEY)), w.clock.now());
+    await w.clock.advance(30000);
+    assert.ok(w.clock.now() - Number(w.localStorage.getItem(SEEN_KEY)) < 15000);
+    await w.clock.advance(3000);
+    a.app.stop();
+    assert.equal(Number(w.localStorage.getItem(SEEN_KEY)), w.clock.now());
   });
 
   test('another Torn tab is open: states are kept', () => {

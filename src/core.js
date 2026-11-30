@@ -250,12 +250,17 @@ export function isMuted(rec, now) {
   return !!rec && rec.mutedDay === dayKey(now);
 }
 
-// For a fresh start (Torn was closed): drop all alert states except today's dismissals,
-// so reopening Torn doesn't bring back alerts the user dismissed for the day.
-export function keepTodaysMutes(records, now) {
+// For a fresh start (Torn was closed): drop all alert states except the user's own holds,
+// today's dismissals and snoozes that haven't run out, so reopening Torn doesn't bring back
+// alerts the user dismissed for the day or snoozed a moment ago.
+export function keepUserHolds(records, now) {
   const kept = {};
   for (const [key, rec] of Object.entries(records || {})) {
-    if (isMuted(rec, now)) kept[key] = { mutedDay: rec.mutedDay };
+    if (!rec) continue;
+    const hold = {};
+    if (isMuted(rec, now)) hold.mutedDay = rec.mutedDay;
+    if (isNum(rec.snoozeUntil) && rec.snoozeUntil > now) hold.snoozeUntil = rec.snoozeUntil;
+    if (Object.keys(hold).length) kept[key] = hold;
   }
   return kept;
 }
