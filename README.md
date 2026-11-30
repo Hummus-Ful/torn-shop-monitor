@@ -159,8 +159,11 @@ are kept. In Torn PDA, update the script from its Userscripts settings.
 
 **Open the panel** with the **Shop Monitor** row in Torn's Areas menu (or the mobile menu). The
 side menu has five sections: **Status**, **Watch list**, **Today**, **Options** and **API key**.
-The header shows your **Travel status** (Okay, Traveling, ...). On phones the panel is full
-screen.
+The header shows the **Script status**: **OK** (green) while it is checking normally, **Snoozed**
+(yellow) while an item is snoozed, **Paused** (yellow: paused by hand, daily limit reached,
+travelling or in hospital, no API key, nothing watched), **Retrying** (yellow: a check failed and
+will be tried again) or **Stopped** (red: the key needs fixing, then Resume). Hover it for the
+full status. On phones the panel is full screen.
 
 **Watch list.** Search for an item or a shop and tick the items you want; they move to
 **Watching** at the top. Each one shows its stock, price and state. Set a **Min stock** to ignore

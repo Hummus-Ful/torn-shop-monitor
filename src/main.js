@@ -14,7 +14,7 @@
 // until 00:00 TCT, or until the count is set below 100 by hand.
 import {
   decideAlerts, snoozeRecord, dismissRecord, keepUserHolds, mergeCatalog, currentCount, dayKey, clampInterval,
-  isValidKeyFormat, maskKey, maskSecrets, createLogger, DAILY_LIMIT, DEFAULT_INTERVAL_SEC,
+  isValidKeyFormat, maskKey, maskSecrets, createLogger, itemKey, DAILY_LIMIT, DEFAULT_INTERVAL_SEC,
 } from './core.js';
 import { catalogItems } from './catalog.js';
 import { createPlatform } from './platform.js';
@@ -54,6 +54,18 @@ function readJson(storage, key) {
   } catch {
     return null;
   }
+}
+
+// Watched (and switched on) items whose snooze hasn't run out. Every tab re-renders at least
+// every 5 s, so the count drops on its own when a snooze ends.
+export function countSnoozed(records, watchList, now) {
+  if (!records) return 0;
+  let n = 0;
+  for (const e of watchList) {
+    const rec = records[itemKey(e.shopId, e.itemId)];
+    if (e.enabled !== false && rec && rec.snoozeUntil > now) n++;
+  }
+  return n;
 }
 
 function writeJson(storage, key, value) {
@@ -213,7 +225,10 @@ export function createApp(deps) {
     const alertIsNew = popup.rows.length > 0 && popup.id !== lastAlertId;
     if (popup.rows.length) lastAlertId = popup.id;
     const vm = {
-      status: buildStatus({ state: st, now, leader, travel: travel ? travel.get() : null, platform: platform.kind }),
+      status: buildStatus({
+        state: st, now, leader, travel: travel ? travel.get() : null, platform: platform.kind,
+        snoozed: countSnoozed(readJson(storage, RECORDS_KEY), settings.watchList, now),
+      }),
       today,
       options: { ...settings, canNotify: !!platform.notify },
       key: keyView(),

@@ -214,7 +214,8 @@ const PLATFORM_TEXT = {
 
 // platform: 'pda' | 'gm' | 'none' (from the platform layer); no row when missing.
 // travel: the travel tracker's stored state (or null when there is none).
-export function buildStatus({ state, now, leader, travel, platform }) {
+// snoozed: how many watched items are snoozed right now.
+export function buildStatus({ state, now, leader, travel, platform, snoozed = 0 }) {
   const st = state || {};
   const tr = travel || {};
   const away = !st.stopped && tr.away && typeof tr.away === 'object' ? tr.away : null;
@@ -236,17 +237,42 @@ export function buildStatus({ state, now, leader, travel, platform }) {
     rows.push(['Travel check', 'Failing (' + tr.failCount + ' in a row): ' + tr.lastError.message + '. Checking carries on as if your status were Okay.']);
   }
   if (Object.prototype.hasOwnProperty.call(PLATFORM_TEXT, platform)) rows.push(['Running in', PLATFORM_TEXT[platform]]);
-  // The header pill: Okay, the away state (Traveling, Abroad, Hospital...), or Unknown.
-  const awayNow = tr.away && typeof tr.away === 'object' ? tr.away : null;
-  const travelPill = tr.mode === 'unavailable'
-    ? { label: 'Unknown', code: 'unknown' }
-    : awayNow ? { label: awayNow.state || 'Away', code: 'away' } : { label: 'Okay', code: 'ok' };
-  return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem), away: !!away, limitReached: limitPaused, travel: travelPill };
+  if (snoozed > 0 && !st.stopped) rows.push(['Snoozed', formatNumber(snoozed) + (snoozed === 1 ? ' item' : ' items')]);
+  const pill = scriptPill(st, away, snoozed);
+  pill.title = pill.code === 'snoozed' ? status + ', ' + formatNumber(snoozed) + ' snoozed' : status;
+  return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem), away: !!away, limitReached: limitPaused, pill };
 }
 
-export function renderTravelPill(status) {
-  const t = (status && status.travel) || { label: 'Unknown', code: 'unknown' };
-  return '<span class="tssm-pill tssm-pill-' + esc(t.code) + '">' + esc(t.label) + '</span>';
+// The header pill: the script's state in one word or two. First match wins:
+//   Stopped (salmon)  - stopped until the user acts (key rejected or unusable)
+//   Paused (yellow)   - paused by hand, daily limit, not "Okay" in Torn (Traveling...), no key,
+//                       nothing watched
+//   Retrying (yellow) - a check failed; the next one is planned (backoff or a fixed wait)
+//   Snoozed (yellow)  - running, and at least one watched item is snoozed
+//   OK (green)        - running normally, also while a check is in flight
+//   Starting (grey)   - no state yet
+const PAUSED_LABELS = {
+  paused: 'Paused',
+  limitReached: 'Paused: daily limit',
+  noKey: 'Paused: no API key',
+  idle: 'Paused: nothing watched',
+};
+const RUNNING_STATUSES = ['ok', 'checking', 'away'];
+
+function scriptPill(st, away, snoozed) {
+  if (st.stopped) return { code: 'stopped', label: 'Stopped' };
+  if (away) return { code: 'paused', label: 'Paused: ' + (away.state || 'away') };
+  if (PAUSED_LABELS[st.status]) return { code: 'paused', label: PAUSED_LABELS[st.status] };
+  if (!st.status) return { code: 'starting', label: 'Starting' };
+  if (!RUNNING_STATUSES.includes(st.status)) return { code: 'retrying', label: 'Retrying' };
+  if (snoozed > 0) return { code: 'snoozed', label: 'Snoozed' };
+  return { code: 'ok', label: 'OK' };
+}
+
+export function renderStatusPill(status) {
+  const p = (status && status.pill) || { code: 'starting', label: 'Starting' };
+  const title = p.title ? ' title="' + esc(p.title) + '"' : '';
+  return '<span class="tssm-pill tssm-pill-' + esc(p.code) + '"' + title + '>' + esc(p.label) + '</span>';
 }
 
 function callsIn(calls, now) {
@@ -415,7 +441,7 @@ export function renderPopup(vm) {
 
 export const STYLES = `
 #tssm-root { --tssm-bg: #17243a; --tssm-fg: #eaf4ff; --tssm-muted: #8fa6c1; --tssm-line: #2c3f5c;
-  --tssm-accent: #5fe3ff; --tssm-accent-fg: #17243a; --tssm-ok: #6ee7b7; --tssm-warn: #ff8a80;
+  --tssm-accent: #5fe3ff; --tssm-accent-fg: #17243a; --tssm-ok: #6ee7b7; --tssm-warn: #ff8a80; --tssm-hold: #ffd166;
   --tssm-btn: #1f2f4a; --tssm-card: #22344f;
   font: 14px/1.4 Inter, system-ui, Arial, Helvetica, sans-serif; color: var(--tssm-fg); }
 #tssm-root * { box-sizing: border-box; }
@@ -434,8 +460,9 @@ export const STYLES = `
 #tssm-root .tssm-head-label { font-size: 13px; color: var(--tssm-muted); }
 #tssm-root .tssm-pill { display: inline-block; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; }
 #tssm-root .tssm-pill-ok { background: var(--tssm-ok); color: #0b2a1f; }
-#tssm-root .tssm-pill-away { background: var(--tssm-warn); color: #3a0d0a; }
-#tssm-root .tssm-pill-unknown { background: var(--tssm-btn); color: var(--tssm-muted); border: 1px solid var(--tssm-line); }
+#tssm-root .tssm-pill-snoozed, #tssm-root .tssm-pill-paused, #tssm-root .tssm-pill-retrying { background: var(--tssm-hold); color: #3a2a00; }
+#tssm-root .tssm-pill-stopped { background: var(--tssm-warn); color: #3a0d0a; }
+#tssm-root .tssm-pill-starting { background: var(--tssm-btn); color: var(--tssm-muted); border: 1px solid var(--tssm-line); }
 #tssm-root .tssm-panel-body { flex: 1; display: flex; min-height: 0; }
 #tssm-root .tssm-tabs { flex: none; width: 200px; padding: 24px 16px; border-right: 1px solid var(--tssm-line); display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
 #tssm-root .tssm-tab { min-height: 44px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--tssm-line);

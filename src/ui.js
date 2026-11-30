@@ -3,7 +3,7 @@
 // On Torn's page it only adds its own row to the sidebar menu (src/sidebar.js); it never
 // clicks, fills in or reads anything else there.
 import {
-  STYLES, renderStatus, renderTravelPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup,
+  STYLES, renderStatus, renderStatusPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup,
   buildWatchGroups,
 } from './view.js';
 import { createSidebarEntry, badgeFor } from './sidebar.js';
@@ -34,7 +34,7 @@ export const SHELL =
   '<div class="tssm-backdrop" hidden></div>' +
   '<div class="tssm-panel" role="dialog" aria-modal="true" aria-label="Shop Monitor" hidden>' +
   '<div class="tssm-panel-head"><div class="tssm-brand"><span class="tssm-logo" aria-hidden="true">TS</span><h3>Shop Monitor</h3></div>' +
-  '<div class="tssm-head-side"><span class="tssm-head-label">Travel status</span><span data-part="travel"></span>' +
+  '<div class="tssm-head-side"><span class="tssm-head-label">Script status</span><span data-part="pill"></span>' +
   '<button type="button" class="tssm-icon" data-action="close-panel" aria-label="Close">\u00d7</button></div></div>' +
   '<div class="tssm-panel-body">' +
   '<div class="tssm-tabs" role="tablist" aria-label="Sections" aria-orientation="vertical">' +
@@ -87,7 +87,7 @@ export function createUi({ document: doc, window: win, actions }) {
   function renderPanel(force) {
     if (!lastVm || panel.hidden) return;
     const vm = lastVm;
-    setPart('travel', parts.travel, renderTravelPill(vm.status), force);
+    setPart('pill', parts.pill, renderStatusPill(vm.status), force);
     setPart('status', parts.status, renderStatus(vm.status), force);
     setPart('list', parts.list, renderWatchList(buildWatchGroups({ ...vm.watch, query: search.value })), force);
     setPart('today', parts.today, renderToday(vm.today), force);

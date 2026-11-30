@@ -1,7 +1,7 @@
 import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp, readSettings, isExcludedPage, boot, RECORDS_KEY, ALERT_KEY, SEEN_KEY } from '../src/main.js';
+import { createApp, readSettings, isExcludedPage, boot, countSnoozed, RECORDS_KEY, ALERT_KEY, SEEN_KEY } from '../src/main.js';
 import { createPlatform } from '../src/platform.js';
 import { createApiClient } from '../src/api.js';
 import { LOCK_KEY } from '../src/leader.js';
@@ -156,6 +156,35 @@ describe('alert flow across tabs', () => {
     await w.clock.advance(60000);
     assert.equal(a.ui.sounds, 2);
     assert.equal(a.ui.last().popup.rows.length, 1);
+  });
+
+  test('status pill: OK, Snoozed while an item is snoozed (every tab), OK again after', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    const b = openTab(w, 'B');
+    w.glue = 640;
+    await a.app.start();
+    await b.app.start();
+    assert.equal(a.ui.last().status.pill.code, 'ok');
+    b.app.actions.snooze(GLUE);
+    assert.equal(b.ui.last().status.pill.code, 'snoozed');
+    await w.clock.advance(5000);
+    assert.equal(a.ui.last().status.pill.code, 'snoozed');
+    await w.clock.advance(10 * 60000);
+    assert.equal(a.ui.last().status.pill.code, 'ok');
+    assert.equal(b.ui.last().status.pill.code, 'ok');
+  });
+
+  test('countSnoozed: running snoozes of watched, switched-on items only', () => {
+    const now = 1000;
+    const records = { '1:1': { snoozeUntil: 2000 }, '1:2': { snoozeUntil: 500 }, '1:3': { snoozeUntil: 2000 }, '1:4': { snoozeUntil: 2000 } };
+    const list = [
+      { shopId: 1, itemId: 1, enabled: true },
+      { shopId: 1, itemId: 2, enabled: true },
+      { shopId: 1, itemId: 3, enabled: false },
+    ];
+    assert.equal(countSnoozed(records, list, now), 1);
+    assert.equal(countSnoozed(null, list, now), 0);
   });
 
   test('dismiss all', async () => {

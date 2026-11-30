@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   esc, formatNumber, formatMoney, formatAgo, formatIn, updateWatchList, parseBoughtInput, parseWholeNumber,
   searchTokens, itemStatus, buildWatchGroups, buildAlertRows, buildStatus, buildToday,
-  renderStatus, renderTravelPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup, STYLES,
+  renderStatus, renderStatusPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup, STYLES,
 } from '../src/view.js';
 import { ITEMS, CITY_MAP_URL } from '../src/catalog.js';
 
@@ -324,14 +324,50 @@ describe('styles', () => {
     assert.ok(STYLES.includes('width: min(960px, calc(100vw - 32px)); height: min(600px, calc(100vh - 32px)); overflow: hidden;'));
     assert.ok(STYLES.includes('#tssm-root .tssm-main { flex: 1; min-width: 0; overflow-y: auto;'));
   });
-  test('travel pill: Okay, the away state, or Unknown', () => {
-    const okay = buildStatus({ state: { status: 'ok' }, now: 0, leader: true, travel: { mode: 'status', away: null } });
-    assert.equal(renderTravelPill(okay), '<span class="tssm-pill tssm-pill-ok">Okay</span>');
-    const away = buildStatus({ state: { status: 'away' }, now: 0, leader: true, travel: { mode: 'status', away: { state: 'Traveling', description: 'Traveling to Mexico' } } });
-    assert.equal(renderTravelPill(away), '<span class="tssm-pill tssm-pill-away">Traveling</span>');
-    const off = buildStatus({ state: { status: 'ok' }, now: 0, leader: true, travel: { mode: 'unavailable', reason: 'x' } });
-    assert.equal(renderTravelPill(off), '<span class="tssm-pill tssm-pill-unknown">Unknown</span>');
-    assert.equal(renderTravelPill(null), '<span class="tssm-pill tssm-pill-unknown">Unknown</span>');
+  test('status pill: the script state, first match wins', () => {
+    const pill = (state, extra = {}) => {
+      const s = buildStatus({ state, now: 0, leader: true, travel: { mode: 'status', away: null }, ...extra });
+      return [s.pill.code, s.pill.label];
+    };
+    const stoppedState = { status: 'API key rejected', stopped: { reason: 'API key rejected', keyProblem: true } };
+    const traveling = { mode: 'status', away: { state: 'Traveling', description: 'Traveling to Mexico' } };
+    assert.deepEqual(pill({ status: 'ok' }), ['ok', 'OK']);
+    assert.deepEqual(pill({ status: 'checking' }), ['ok', 'OK'], 'a check in flight is still OK');
+    assert.deepEqual(pill({ status: 'ok' }, { snoozed: 2 }), ['snoozed', 'Snoozed']);
+    assert.deepEqual(pill({ status: 'checking' }, { snoozed: 1 }), ['snoozed', 'Snoozed']);
+    assert.deepEqual(pill({ status: 'paused' }, { snoozed: 1 }), ['paused', 'Paused']);
+    assert.deepEqual(pill({ status: 'limitReached' }), ['paused', 'Paused: daily limit']);
+    assert.deepEqual(pill({ status: 'noKey' }), ['paused', 'Paused: no API key']);
+    assert.deepEqual(pill({ status: 'idle' }), ['paused', 'Paused: nothing watched']);
+    assert.deepEqual(pill({ status: 'away' }, { travel: traveling, snoozed: 1 }), ['paused', 'Paused: Traveling']);
+    assert.deepEqual(pill({ status: 'ok' }, { travel: traveling }), ['paused', 'Paused: Traveling'], 'away before the next check notices');
+    assert.deepEqual(pill({ status: 'away' }), ['ok', 'OK'], 'away just ended');
+    assert.deepEqual(pill({ status: 'Network error' }, { snoozed: 1 }), ['retrying', 'Retrying']);
+    assert.deepEqual(pill({ status: 'Torn rate limit hit' }), ['retrying', 'Retrying']);
+    assert.deepEqual(pill(stoppedState, { travel: traveling, snoozed: 1 }), ['stopped', 'Stopped']);
+    assert.deepEqual(pill({}), ['starting', 'Starting']);
+    assert.deepEqual(pill(null), ['starting', 'Starting']);
+  });
+  test('status pill HTML: class per state, the full status as tooltip', () => {
+    const s = buildStatus({ state: { status: 'limitReached' }, now: 0, leader: true, travel: null });
+    assert.equal(renderStatusPill(s), '<span class="tssm-pill tssm-pill-paused" title="' + s.rows[0][1] + '">Paused: daily limit</span>');
+    const ok = buildStatus({ state: { status: 'ok' }, now: 0, leader: true, travel: null });
+    assert.equal(renderStatusPill(ok), '<span class="tssm-pill tssm-pill-ok" title="OK">OK</span>');
+    assert.equal(renderStatusPill(null), '<span class="tssm-pill tssm-pill-starting">Starting</span>');
+    const snoozed = buildStatus({ state: { status: 'ok' }, now: 0, leader: true, travel: null, snoozed: 2 });
+    assert.equal(renderStatusPill(snoozed), '<span class="tssm-pill tssm-pill-snoozed" title="OK, 2 snoozed">Snoozed</span>');
+  });
+  test('status pill colours: OK green, Snoozed/Paused/Retrying yellow, Stopped salmon', () => {
+    assert.ok(STYLES.includes('--tssm-hold: #ffd166;'));
+    assert.ok(STYLES.includes('#tssm-root .tssm-pill-ok { background: var(--tssm-ok);'));
+    assert.ok(STYLES.includes('#tssm-root .tssm-pill-snoozed, #tssm-root .tssm-pill-paused, #tssm-root .tssm-pill-retrying { background: var(--tssm-hold);'));
+    assert.ok(STYLES.includes('#tssm-root .tssm-pill-stopped { background: var(--tssm-warn);'));
+  });
+  test('status lists how many items are snoozed', () => {
+    const one = buildStatus({ state: { status: 'ok' }, now: 0, snoozed: 1 });
+    assert.ok(one.rows.some((r) => r[0] === 'Snoozed' && r[1] === '1 item'));
+    assert.ok(buildStatus({ state: { status: 'ok' }, now: 0, snoozed: 3 }).rows.some((r) => r[1] === '3 items'));
+    assert.ok(!buildStatus({ state: { status: 'ok' }, now: 0 }).rows.some((r) => r[0] === 'Snoozed'));
   });
   test('watch list items are laid out as a two-column tile grid', () => {
     assert.ok(STYLES.includes('grid-template-columns: repeat(2, minmax(0, 1fr))'));
