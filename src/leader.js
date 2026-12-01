@@ -119,6 +119,9 @@ export function snapshotItems(parsed) {
 //                                      // leader reads the user's status; when it isn't "Okay",
 //                                      // no shop checks or log reads until the pause ends
 //   onAway(away),                      // leader only, when a status read starts a pause
+//   keyInfo,                           // optional { isDue(now), read() }: the leader reads the
+//                                      // key's access level when due, before the shop check;
+//                                      // never while idle, stopped or away
 //   limitReached: () => boolean,       // optional: today's 100 items are bought (from the log
 //                                      // or set by hand); no shop checks or log reads until it
 //                                      // turns false (00:00 TCT, or the count set below 100)
@@ -131,7 +134,9 @@ export function createPoller(opts) {
   const limitReached = opts.limitReached || (() => false);
   const purchases = opts.purchases || null;
   const travel = opts.travel || null;
+  const keyInfo = opts.keyInfo || null;
   let inFlight = false;
+  let keyInfoInFlight = false;
   let logInFlight = false;
   let timer = null;
 
@@ -156,6 +161,10 @@ export function createPoller(opts) {
       // The idle reason just ended (unpaused, count set below 100, new TCT day): don't keep
       // showing it until the next check, which may be up to an interval away.
       if (!idle && IDLE_STATUSES.includes(st.status)) st = shared.update({ status: 'ok' });
+      if (keyInfo && !idle && !st.stopped && !(travel && travel.away()) && !keyInfoInFlight && keyInfo.isDue(clock.now())) {
+        await readKeyInfo();
+        st = shared.get();
+      }
       if (idle) {
         if (st.status !== idle) st = shared.update({ status: idle });
         did = idle;
@@ -163,7 +172,7 @@ export function createPoller(opts) {
         did = 'stopped';
       } else if (inFlight) {
         did = 'busy';
-      } else if (isNum(st.nextCheckAt) && t < st.nextCheckAt) {
+      } else if (isNum(st.nextCheckAt) && clock.now() < st.nextCheckAt) {
         did = 'waiting';
       } else {
         did = await check(settings);
@@ -234,12 +243,27 @@ export function createPoller(opts) {
     }
   }
 
-  // One purchase log read, counted in the calls of the last 60 s. Also used right before an alert.
-  async function readLog() {
-    if (!purchases || logInFlight) return null;
-    logInFlight = true;
+  // One key info read, counted in the calls of the last 60 s. A failure changes nothing else.
+  async function readKeyInfo() {
+    keyInfoInFlight = true;
     try {
       shared.update({ calls: recordCall(shared.get().calls, clock.now()) });
+      await keyInfo.read();
+    } finally {
+      keyInfoInFlight = false;
+    }
+  }
+
+  // One purchase log read, counted in the calls of the last 60 s. Also used right before an alert.
+  // Waits while the key info is being read: that answer says whether the log may be read at all.
+  async function readLog() {
+    if (!purchases || logInFlight || keyInfoInFlight) return null;
+    logInFlight = true;
+    try {
+      // A key known not to allow the log makes no call: the tracker only switches to manual.
+      if (!(purchases.blockedReason && purchases.blockedReason())) {
+        shared.update({ calls: recordCall(shared.get().calls, clock.now()) });
+      }
       return await purchases.read();
     } finally {
       logInFlight = false;

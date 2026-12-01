@@ -47,6 +47,10 @@
       log(opts.method + ' ' + opts.url.replace('https://api.torn.com', '') + ' timeout=' + opts.timeout + ' anonymous=' + opts.anonymous);
       var data = JSON.parse(JSON.stringify(fixture));
       data.cityshops.find(function (s) { return s.id === 113; }).items.find(function (i) { return i.id === 1318; }).stock.current = glue;
+      if (opts.url.indexOf('/v2/key/info') !== -1) {
+        // A fake Full Access key; the key test on Save uses this call.
+        data = { info: { selections: { user: ['basic', 'log'], torn: ['cityshops'] }, access: { level: 4, type: 'Full Access', log: { custom_permissions: false, available: [] } } } };
+      }
       setTimeout(function () { opts.onload({ status: 200, responseText: JSON.stringify(data) }); }, 200);
     };
 

@@ -2,8 +2,9 @@ import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApiClient, CITYSHOPS_URL } from '../src/api.js';
+import { parseKeyInfo } from '../src/keyinfo.js';
 import { RequestError } from '../src/platform.js';
-import { loadFixture, FAKE_KEY, FAKE_KEY_2 } from './support/helpers.js';
+import { loadFixture, keyInfoResponse, FAKE_KEY, FAKE_KEY_2 } from './support/helpers.js';
 
 // Fake request function: records calls, answers with the given responses in order.
 function fakeRequest(...responses) {
@@ -92,12 +93,11 @@ describe('testKey', () => {
     assert.equal(request.calls.length, 0);
   });
 
-  test('good key: exactly one call with the candidate key', async () => {
-    const request = fakeRequest(ok(loadFixture()));
+  test('good key: exactly one key info call with the candidate key, which returns the info', async () => {
+    const request = fakeRequest(ok(keyInfoResponse('Public Only')));
     const api = createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog });
-    assert.deepEqual(await api.testKey(FAKE_KEY_2), { ok: true });
-    assert.equal(request.calls.length, 1);
-    assert.equal(request.calls[0].headers.Authorization, 'ApiKey ' + FAKE_KEY_2);
+    assert.deepEqual(await api.testKey(FAKE_KEY_2), { ok: true, info: parseKeyInfo(keyInfoResponse('Public Only')).info });
+    assert.deepEqual(request.calls, [{ url: 'https://api.torn.com/v2/key/info', headers: { Authorization: 'ApiKey ' + FAKE_KEY_2 } }]);
   });
 
   test('code 2 means rejected; 16 means unusable; others are errors', async () => {
@@ -139,6 +139,31 @@ describe('fetchStatus', () => {
     assert.deepEqual((await api.fetchStatus()).error, { code: 16, message: 'Access level of this key is not high enough', kind: 'api' });
     assert.equal((await api.fetchStatus()).error.kind, 'invalid-response');
     assert.equal((await api.fetchStatus()).error.kind, 'network');
+  });
+});
+
+describe('fetchKeyInfo', () => {
+  test('calls /v2/key/info with the key only in the Authorization header', async () => {
+    const request = fakeRequest(ok(keyInfoResponse('Full Access')));
+    const r = await createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog }).fetchKeyInfo();
+    assert.equal(r.ok, true);
+    assert.equal(r.info.type, 'Full Access');
+    assert.deepEqual(request.calls, [{ url: 'https://api.torn.com/v2/key/info', headers: { Authorization: 'ApiKey ' + FAKE_KEY } }]);
+  });
+
+  test('no key, Torn error, odd shape and network error', async () => {
+    const none = fakeRequest(ok({}));
+    assert.equal((await createApiClient({ request: none, getKey: () => '', log: quietLog }).fetchKeyInfo()).error.kind, 'no-key');
+    assert.equal(none.calls.length, 0);
+    const request = fakeRequest(
+      ok({ error: { code: 2, error: 'Incorrect key' } }),
+      ok({ something: 'else' }),
+      new RequestError('Network error', 'network'),
+    );
+    const api = createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog });
+    assert.deepEqual((await api.fetchKeyInfo()).error, { code: 2, message: 'Incorrect key', kind: 'api' });
+    assert.equal((await api.fetchKeyInfo()).error.kind, 'invalid-response');
+    assert.equal((await api.fetchKeyInfo()).error.kind, 'network');
   });
 });
 

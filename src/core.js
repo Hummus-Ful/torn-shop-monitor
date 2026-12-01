@@ -344,6 +344,15 @@ export function maskKey(key) {
   return key.slice(0, 4) + '\u2026';
 }
 
+// Short tag (FNV-1a 32-bit, 8 hex characters) that tells whether stored data belongs to a key.
+// The key can't be read back from it. Never shown.
+export function keyTag(key) {
+  const s = String(key || '');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+
 // Replaces every occurrence of the key in a text with its masked form.
 export function maskSecrets(text, key) {
   const s = String(text);

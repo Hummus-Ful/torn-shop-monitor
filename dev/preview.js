@@ -33,6 +33,21 @@ const buys = JSON.parse(sessionStorage.getItem('preview.buys') || '[]');
 // Fake user status for /v2/user/basic, kept for this browser tab only.
 const OKAY = { description: 'Okay', details: null, state: 'Okay', color: 'green', until: null };
 let fakeStatus = JSON.parse(sessionStorage.getItem('preview.status') || 'null') || OKAY;
+// Fake key level for /v2/key/info, kept for this browser tab only.
+const MINIMAL_USER = ['basic', 'timestamp', 'travel'];
+const ACCESS = {
+  'Public Only': { level: 1, user: ['basic', 'timestamp'] },
+  'Minimal Access': { level: 2, user: MINIMAL_USER },
+  'Limited Access': { level: 3, user: [...MINIMAL_USER, 'money'] },
+  'Full Access': { level: 4, user: [...MINIMAL_USER, 'money', 'log'] },
+};
+let fakeAccess = sessionStorage.getItem('preview.access') || 'Full Access';
+const keyInfoReply = () => ({
+  info: {
+    selections: { user: ACCESS[fakeAccess].user, torn: ['cityshops', 'items', 'timestamp'], market: [] },
+    access: { level: ACCESS[fakeAccess].level, type: fakeAccess, log: { custom_permissions: false, available: [] } },
+  },
+});
 let calls = 0;
 const log = (s) => {
   const el = document.getElementById('log');
@@ -53,6 +68,9 @@ async function fakeRequest(url, headers) {
     nextLogReply = null;
     if (typeof logReply === 'number') return { status: 200, text: JSON.stringify({ error: { code: logReply, error: 'Simulated error ' + logReply } }) };
     return { status: 200, text: JSON.stringify({ log: buys, _metadata: { links: { prev: null, next: null } } }) };
+  }
+  if (url.includes('/v2/key/info')) {
+    return { status: 200, text: JSON.stringify(keyInfoReply()) };
   }
   const reply = nextReply;
   nextReply = null;
@@ -137,6 +155,17 @@ for (const b of document.querySelectorAll('[data-status]')) {
     fakeStatus = STATUSES[b.getAttribute('data-status')]();
     sessionStorage.setItem('preview.status', JSON.stringify(fakeStatus));
     log('Fake status: ' + fakeStatus.description + '; status read within 5 s');
+    checkNow();
+  });
+}
+for (const b of document.querySelectorAll('[data-access]')) {
+  b.addEventListener('click', () => {
+    fakeAccess = b.getAttribute('data-access');
+    sessionStorage.setItem('preview.access', fakeAccess);
+    // The script would ask again only on Save, Resume or after 24 h: forget the stored answer.
+    localStorage.removeItem(GM_PREFIX + 'keyInfo');
+    window.tssmApp.actions.retryLog();
+    log('Fake key: ' + fakeAccess + '; key info read within 5 s');
     checkNow();
   });
 }

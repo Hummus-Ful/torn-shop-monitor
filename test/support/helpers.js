@@ -45,6 +45,35 @@ export function withoutItem(data, shopId, itemId) {
   return data;
 }
 
+// A /v2/key/info response in the shape of Torn's spec (made-up player IDs). The selections
+// match the key type; `user`, `torn`, `custom` and `available` override them.
+const MINIMAL_USER = ['basic', 'timestamp', 'travel'];
+const KEY_TYPES = {
+  'Public Only': { level: 1, user: ['basic', 'timestamp'] },
+  'Minimal Access': { level: 2, user: MINIMAL_USER },
+  'Limited Access': { level: 3, user: [...MINIMAL_USER, 'money'] },
+  'Full Access': { level: 4, user: [...MINIMAL_USER, 'money', 'log'] },
+  Custom: { level: 0, user: ['basic'] },
+};
+export function keyInfoResponse(type = 'Full Access', { user, torn, custom = false, available = [] } = {}) {
+  const t = KEY_TYPES[type];
+  return {
+    info: {
+      selections: {
+        company: [], faction: [], market: ['itemmarket'], property: [],
+        torn: torn || ['cityshops', 'items', 'timestamp'],
+        user: user || t.user,
+        racing: [], forum: [], key: ['info', 'log'],
+      },
+      user: { id: 1234567, faction_id: 7654321, company_id: null },
+      access: {
+        level: t.level, type, sensitive_data: false, legacy_permissions: false, faction: false, company: false,
+        log: { custom_permissions: custom, available },
+      },
+    },
+  };
+}
+
 // localStorage-compatible storage backed by a Map. Two "tabs" can share one instance.
 export class FakeStorage {
   constructor() {

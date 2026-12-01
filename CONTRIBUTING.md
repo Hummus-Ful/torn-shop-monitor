@@ -25,6 +25,7 @@ green and open a pull request.
 | 1.2 Travel detection, panel redesign | Built, tested; checked in the dev preview. Status from `/v2/user/basic` before each check; not "Okay" pauses checking. Panel in the Midnight Cyan design (Design A): header with a travel status pill, side nav with one section at a time, fixed size in the middle of the screen (full screen on phones). Live check started 2026-11-28 (desktop, Tampermonkey, local build): status shows **Traveling** during a real flight (step 3); the rest of the travel check is still open. Released as v1.2.0 (2026-11-28, without a release candidate); the new panel is not yet checked on live Torn |
 | 1.2.1 Daily limit pause | Built, tested; checked in the dev preview. At 100 of 100 bought (from the log or set by hand), no stock checks or log reads until 00:00 TCT; setting the count below 100 resumes at once. A leftover idle status (Paused, daily limit) now clears as soon as its reason ends, not at the next check. Released as v1.2.1 (2026-11-28); not yet checked on live Torn |
 | 1.2.3 Snooze fix, script status pill | Built, tested; checked in the dev preview. Moving to another Torn page no longer counts as Torn being closed (new `tssm.seen` time), so a snooze or an alert already shown isn't repeated; a running snooze is also kept when Torn really was closed. The header pill shows the script's state instead of the travel status: Stopped (salmon) > Paused (yellow: by hand, daily limit, not Okay in Torn, no key, nothing watched) > Retrying (yellow) > Snoozed (yellow, any watched item snoozed) > OK (green, also during a check) > Starting (grey). Not yet checked on live Torn |
+| Key access level | Built, tested; not yet checked on live Torn. The key's level is read from `/v2/key/info` (on Save and once a day), the API key section shows an **Access** line, and the log isn't read with a key that can't read it. Not released |
 
 ## Install a local build
 
@@ -200,9 +201,10 @@ src/header.js       userscript header (@match, @grant, @connect)
 src/catalog.js      hardcoded shops and items (generated block + hand-written parts)
 src/core.js         pure logic: parsing, catalog merge, alert decisions, amounts, Torn day, errors
 src/platform.js     Torn PDA vs Tampermonkey: requests, storage, key
-src/api.js          cityshops, purchase log and status client, key test
+src/api.js          cityshops, purchase log, status and key info client, key test
 src/purchases.js    purchase log: URL, parsing, today's count, the 2-minute tracker
 src/travel.js       status (/v2/user/basic): parsing, pause planning, the shared tracker
+src/keyinfo.js      key access level (/v2/key/info): parsing, capabilities, the daily tracker
 src/leader.js       leader-tab lock, shared state, polling loop
 src/view.js         pure view logic: panel/popup data, HTML strings, styles (tested in Node)
 src/sidebar.js      "Shop Monitor" row in Torn's sidebar menu (desktop and mobile), badge, watcher
@@ -363,6 +365,24 @@ joins them into one file and removes the `import`/`export` lines.
   "-Fortie- Torn Enhancement Suite" script on Greasy Fork, which does the same (that script has no
   license, so only the approach was used, no code). Unlike it, we don't copy the Home row's
   `active` class, which made its entry look like the current page.
+
+- **Key access level from `/v2/key/info`.** Any key can read it, so the script knows up front
+  what the key may read and makes no more calls that are bound to fail with code 16.
+  - **Save** now tests the key with `/v2/key/info` instead of the shop stock. It is still exactly
+    one call, and its answer is stored, so no second one follows.
+  - Capabilities come from the response's `selections` lists first, with the key type as a
+    fallback. Anything unknown (not read yet, a Custom key without lists) counts as allowed, and
+    the code 16 handling stays as the safety net.
+  - The result is stored per device in the platform settings (`keyInfo`) with `keyTag`, a short
+    non-reversible hash that says which key it belongs to, never the key. The player, faction and
+    company IDs in the response are not stored.
+  - The leader reads it once per key and again after 24 h, never while paused, idle, stopped or
+    away. A failed read never holds stock checks back; it is retried after at least 5 minutes.
+    After code 1 or 2 it isn't asked again until a new key or **Resume**, so a refused key adds no
+    repeated calls while the next stock check is still to come.
+  - Only the log is gated. A key not allowed to read it is counted by hand without any log call,
+    and the log is tried again when the answer changes. Status reads are not gated: every key can
+    read `/v2/user/basic`, and a wrong list would silently switch travel detection off.
 
 ## Gotchas
 - **The script stays off the attack page** (`page.php?sid=attack&user2ID=...`). The header's

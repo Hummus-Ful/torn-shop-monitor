@@ -89,9 +89,10 @@ stock again. Buying stays manual, in line with Torn's rules.
   key, its default one or a dedicated one you set; the script does not store it).
 - It is sent only to `api.torn.com`, in the `Authorization` header, never in a URL, and never
   shared between tabs.
-- The script calls only three Torn API endpoints: `/v2/torn/cityshops` (shop stock),
-  `/v2/user/basic` (your status: Okay, flying, abroad, ...) and `/v2/user/log?log=4200` (today's
-  shop purchases). Nothing is sent anywhere else.
+- The script calls only four Torn API endpoints: `/v2/torn/cityshops` (shop stock),
+  `/v2/user/basic` (your status: Okay, flying, abroad, ...), `/v2/user/log?log=4200` (today's
+  shop purchases) and `/v2/key/info` (what the key is allowed to read; checked when a key is
+  saved and once a day). Nothing is sent anywhere else.
 
 ### Built with
 
@@ -117,6 +118,8 @@ stock again. Buying stays manual, in line with Torn's rules.
   - **Public** is enough for stock alerts and travel detection.
   - **Full Access** is needed to count today's purchases from the activity log. With a lower
     level, alerts still work and you keep the count by hand.
+
+  The panel's **API key** section shows what your key can do.
 
 ### Install in a desktop browser
 
@@ -208,6 +211,7 @@ starts it again at once.
 - **Pause all checks.**
 
 **API key** shows your saved key masked, with **Remove**; paste a new key there to replace it.
+The **Access** line says what the key can do, in red when it can't count purchases.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

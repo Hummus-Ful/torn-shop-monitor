@@ -42,6 +42,19 @@ One request to `GET https://api.torn.com/v2/torn/cityshops` returns every shop a
 | Log entry shape | `{id, timestamp, details: {id: 4200, title, category}, data: {item, quantity, cost_each, cost_total, area}, params}`; `timestamp` is Unix seconds, `area` is the shop ID, newest entry first | User's log response |
 | Shared stock | Shop stock is shared by all players, so it can sell out in seconds | Torn forum guides |
 
+`GET https://api.torn.com/v2/key/info` ("Available for any key") returns the key's access type
+and level, the selections it may read and its log permissions (Torn OpenAPI spec v6.22.0). The
+script reads it when a key is saved and once a day.
+
+| Endpoint | Needs |
+| --- | --- |
+| `/v2/key/info` | Any key |
+| `/v2/torn/cityshops` | Public |
+| `/v2/user/basic` | Public |
+| `/v2/user/travel` | Minimal |
+| `/v2/user/money` | Limited |
+| `/v2/user/log` | Full (confirmed live in milestone 8) |
+
 Two points from the sample that shape the design:
 
 - **Items at 0 still appear.** Glue shows `"current": 0`. So the response seems to list what each shop offers right now, including sold-out items. Cyber Force, Pawn Shop and Recycling Center come back with an empty `items` list. The user says some items and shops are missing; the catalog below handles that.

@@ -294,6 +294,30 @@ describe('panel sections', () => {
   });
 });
 
+describe('key section: access line', () => {
+  const base = { editable: true, masked: 'Test\u2026', warning: null, message: null };
+  const text = 'Public Only: stock alerts and travel pause. Purchase counting needs a Full Access key';
+
+  test('shown below the saved key; red when the log is not allowed', () => {
+    const ok = renderKey({ ...base, access: 'Full Access: stock alerts', accessWarn: false });
+    assert.ok(ok.includes('<p class="tssm-muted">Access: Full Access: stock alerts</p>'));
+    assert.ok(ok.indexOf('Saved key') < ok.indexOf('Access:'));
+    assert.ok(renderKey({ ...base, access: text, accessWarn: true }).includes('<p class="tssm-warn">Access: ' + text + '</p>'));
+    assert.ok(!renderKey(base).includes('Access:'));
+  });
+
+  test('shown in Torn PDA too', () => {
+    const pda = renderKey({ ...base, editable: false, access: 'not checked yet' });
+    assert.ok(pda.includes('<p class="tssm-muted">Access: not checked yet</p>'));
+  });
+
+  test('the type and the error are escaped', () => {
+    const html = renderKey({ ...base, access: '<img src=x>', accessError: '<b>no</b>' });
+    assert.ok(!html.includes('<img') && !html.includes('<b>'));
+    assert.ok(html.includes('Last access check failed: &lt;b&gt;'));
+  });
+});
+
 describe('styles', () => {
   test('every rule is scoped under #tssm-root, or under our own sidebar row (.tssm-nav)', () => {
     const selectors = [...STYLES.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((s) => !s.startsWith('@media'));
