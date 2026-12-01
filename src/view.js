@@ -420,7 +420,19 @@ function walletOption(o) {
     (blocked ? '<p class="tssm-muted">' + esc('Your key can\u2019t read money') + '</p>' : '');
 }
 
+// What each key level lets the script do, shown at the bottom of the API key tab.
+const KEY_LEVELS_TABLE =
+  '<table class="tssm-levels"><thead><tr><th>Feature</th><th>Public / Minimal</th><th>Limited</th><th>Full</th></tr></thead><tbody>' +
+  '<tr><td>Stock alerts and travel pause</td><td>V</td><td>V</td><td>V</td></tr>' +
+  '<tr><td>Wallet shown in the alert</td><td></td><td>V</td><td>V</td></tr>' +
+  '<tr><td>Auto-count purchases and stop alerts at the daily allowance</td><td></td><td></td><td>V</td></tr>' +
+  '</tbody></table>';
+
 export function renderKey(k) {
+  return renderKeyMain(k) + KEY_LEVELS_TABLE;
+}
+
+function renderKeyMain(k) {
   const access =
     (k.access ? '<p class="' + (k.accessWarn ? 'tssm-warn' : 'tssm-muted') + '">Access: ' + esc(k.access) + '</p>' : '') +
     (k.accessError ? '<p class="tssm-muted">Last access check failed: ' + esc(k.accessError) + '</p>' : '');
@@ -568,6 +580,9 @@ export const STYLES = `
 #tssm-root .tssm-buys { margin: 6px 0; padding-left: 20px; }
 #tssm-root .tssm-warn { color: var(--tssm-warn); }
 #tssm-root .tssm-ok { color: var(--tssm-ok); }
+#tssm-root .tssm-levels { border-collapse: collapse; width: 100%; margin-top: 16px; font-size: 13px; }
+#tssm-root .tssm-levels th, #tssm-root .tssm-levels td { border: 1px solid var(--tssm-line); padding: 6px 8px; text-align: center; }
+#tssm-root .tssm-levels th:first-child, #tssm-root .tssm-levels td:first-child { text-align: left; }
 #tssm-root .tssm-tiles { list-style: none; margin: 6px 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 #tssm-root .tssm-tiles .tssm-item { border: 1px solid var(--tssm-line); border-radius: 14px; background: var(--tssm-card); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 #tssm-root .tssm-tiles .tssm-item.tssm-st-in:has(input:checked) { border-color: var(--tssm-accent); }
