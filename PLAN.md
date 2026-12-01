@@ -61,7 +61,13 @@ live 2026-12-01 with a Full key, also with `travel`). `profile.status` has the s
 `/v2/user/basic`; `money` is `{ points, wallet, company, vault, cayman_bank, city_bank, faction,
 daily_networth }` with `wallet` a plain integer of dollars. The key needs the level of the most
 demanding part (money: Limited); if it is too low, the whole call fails with code 16 (confirmed
-live with a Public key). The script uses this for the wallet in the alert (plan 04).
+live with a Public key). The script uses this for the wallet in the alert (plan 04) and for the
+travel selection (plan 08): `GET https://api.torn.com/v2/user?selections=basic,travel` (Minimal
+key) adds `travel: { destination, method, departed_at, arrival_at, time_left }`, with `destination`
+`"Torn"` on the way home and the times in Unix seconds (`method` and the times `null` if the user
+never flew). It describes the last or current flight, so it only counts while the status is
+Traveling or Abroad. `profile.status.until` is **empty while flying** (confirmed live
+2026-12-01), so `arrival_at` is the only landing time.
 
 `GET https://api.torn.com/v2/torn/{ids}/items` (Public key; `ids` one item ID or a
 comma-separated list) returns `items[]` with, among others, `id`, `name`, `is_tradable` and
@@ -123,7 +129,7 @@ Watch list entry: `{itemId, shopId, enabled, minStock}`. `minStock` is optional 
 
 Only one Torn tab checks the API, every 30 seconds by default, which is 2 of the user's 100 calls a minute. The purchase log adds 1 call every 2 minutes. Since 1.2 each check starts with a status call, so about 4-5 calls a minute in total.
 
-- **Travel and status (1.2).** Before each stock check the leader calls `GET https://api.torn.com/v2/user/basic` and reads `profile.status.state`. Shops can only be used in state `Okay`. Any other state (`Traveling`, `Abroad`, `Hospital`, `Jail`, `Federal`, ...) pauses stock checks and log reads until `status.until` (a Unix time in seconds), and for at least 5 minutes; then the status is read again. The pause is kept in shared `localStorage` (`tssm.travel`), so a tab that takes over keeps it. A failed status read never holds checking back; code 16 turns the travel check off until a new key or Resume.
+- **Travel and status (1.2).** Before each stock check the leader calls `GET https://api.torn.com/v2/user/basic` and reads `profile.status.state`. Shops can only be used in state `Okay`. Any other state (`Traveling`, `Abroad`, `Hospital`, `Jail`, `Federal`, ...) pauses stock checks and log reads until `status.until` (a Unix time in seconds), and for at least 5 minutes; then the status is read again. `status.until` is empty while flying; with a Minimal+ key the same call reads `travel` (plan 08), so a flight home ends 3 s after `arrival_at` (with an optional stock check 60 s before landing) and a flight out at landing abroad. The pause is kept in shared `localStorage` (`tssm.travel`), so a tab that takes over keeps it. A failed status read never holds checking back; code 16 turns the travel check off until a new key or Resume.
 
 - **Interval.** Default 30 s, adjustable from 30 to 300 s. It can't go below 30 s, because Torn caches each response for 29 s.
 - **One leader tab.** Each tab gets a random ID. The leader writes `{tabId, time}` to a lock in `localStorage` every 10 s. If the lock is older than 25 s (tab closed or frozen), another tab takes over. Results go to `localStorage` too, so every open tab shows the same status. Only stock data is shared this way, never the key.

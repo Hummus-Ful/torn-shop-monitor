@@ -78,11 +78,14 @@ stock again. Buying stays manual, in line with Torn's rules.
   00:00 TCT).
 - **Daily purchase counter.** Counts today's city shop purchases (100 a day across all shops)
   from your activity log, or by hand. At 100 of 100 checking pauses until 00:00 TCT.
-- **Travel aware.** While you are flying, abroad, in hospital or in jail, checking pauses and
-  makes no API calls until you are back.
+- **Travel aware.** While you are flying, abroad, in hospital or in jail, checking pauses. With
+  a Minimal key or better, the script knows Torn's exact landing time: no calls during a flight,
+  checking resumes as you land, and (optional, on by default) one stock check 1 minute before you
+  land in Torn, so an item in stock alerts as you arrive (one extra call per flight home). With a
+  Public key the status is read every 5 minutes while you fly.
 - **Sound, notifications and title flash.** Optional beep and (on desktop) system notification.
 - **Light on the API.** Only one Torn tab checks, however many you have open: about 4-5 calls a
-  minute in total, none while you are away.
+  minute in total, none during a flight (Minimal key or better).
 - **Fits into Torn.** A **Shop Monitor** row in Torn's Areas menu (desktop and mobile) opens the
   panel and shows a badge when an alert is open. Works in light and dark mode, and next to
   TornTools and T.E.S.
@@ -105,6 +108,10 @@ stock again. Buying stays manual, in line with Torn's rules.
   status call becomes `/v2/user?selections=basic,money`: the same one call, now with your wallet.
   Only the wallet amount is kept (in the browser, so every Torn tab shows it); the bank, vault,
   points and the rest of the money answer are dropped.
+- With a Minimal key or better the status call also asks for `travel`
+  (`/v2/user?selections=basic,travel`, or `basic,money,travel` with the wallet): still one call,
+  now with your flight's destination and landing time. Only the destination and the departure
+  and landing times are kept; the travel method is dropped.
 
 ### Built with
 
@@ -203,7 +210,8 @@ price, how many you can buy now, the total cost and your allowance left:
 
 **Status** shows whether checking runs, the last and next check, whether this tab is the one
 checking, the API calls in the last 60 seconds and what the script is running in. When you travel
-or are in hospital or jail, it says why checking is paused and when it will look again;
+or are in hospital or jail, it says why checking is paused and when it will look again (with a
+Minimal key or better: "Your status: Traveling to Torn, lands 14:05 TCT (in 4 min)");
 **I'm back: check now** asks at once. If checking stopped (for example after an error),
 **Resume checking** starts it again.
 
@@ -225,6 +233,9 @@ starts it again at once.
   clicked the page.
 - **System notification** (desktop only).
 - **Alert for items already in stock when Torn opens.**
+- **Check the shops 1 minute before you land in Torn** (one extra call per flight; needs a
+  Minimal key or better). The popup then says "In stock: you land in Torn in 1 min", and the
+  item doesn't alert a second time when you land.
 - **Pause all checks.**
 
 **API key** shows your saved key masked, with **Remove**; paste a new key there to replace it.
@@ -237,8 +248,9 @@ The **Access** line says what the key can do, in red when it can't count purchas
 - Alerts need an open Torn page. A background tab is fine on desktop; on phones the page must be
   in the foreground (it catches up within seconds when you come back).
 - While your status is not "Okay", checking pauses until Torn says you are back (at least 5
-  minutes). A revive, jail bust or early return is only noticed then, or when you press
-  **I'm back: check now**.
+  minutes in hospital, in jail, abroad, and during a flight with a Public key; with a Minimal key
+  or better a flight ends 3 seconds after its landing time). A revive, jail bust or early return
+  is only noticed then, or when you press **I'm back: check now**.
 - Without Tampermonkey, Violentmonkey or Torn PDA the script makes no requests (it does not fall
   back to the page's own `fetch`, so Torn's page scripts can never see your key).
 - A shop the API adds later opens the City map until its link is added to the script.
