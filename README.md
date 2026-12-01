@@ -122,12 +122,16 @@ stock again. Buying stays manual, in line with Torn's rules.
   in PDA (recommended). Create one under
   [Settings > API Keys](https://www.torn.com/preferences.php#tab=api) and name it
   "Shop Monitor":
-  - **Public** is enough for stock alerts and travel detection.
-  - **Limited Access** is enough to show your wallet and how many you can afford in the alert.
-  - **Full Access** is needed to count today's purchases from the activity log. With a lower
-    level, alerts still work and you keep the count by hand.
+  What each key level lets the script do (a lower level still gets stock alerts; you count
+  purchases by hand):
 
-  The panel's **API key** section shows what your key can do.
+  | Feature | Public / Minimal | Limited | Full |
+  |---|:---:|:---:|:---:|
+  | Alerts when items are in stock. Pauses while you're travelling, abroad, in hospital or in jail | V | V | V |
+  | Shows in the alert if you have enough cash to buy the stock, and how many you can afford | | V | V |
+  | Counts what you bought today from your Torn activity log and stops alerting once the daily limit is reached | | | V |
+
+  The panel's **API key** section shows this table and what your key can do.
 
 ### Install in a desktop browser
 
