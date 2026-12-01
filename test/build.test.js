@@ -3,7 +3,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { createContext, runInContext } from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { buildUserscript, parseModule, orderModules, renderModule, makeHeader, checkOutput, BuildError } from '../build.mjs';
+import { buildUserscript, parseModule, orderModules, renderModule, makeHeader, checkOutput, makeUat, BuildError } from '../build.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const built = buildUserscript();
@@ -136,5 +136,22 @@ describe('bundler', () => {
     assert.throws(() => checkOutput('const k = 1;'), /exactly once, found 0/);
     assert.throws(() => checkOutput(ok + ok), /exactly once, found 2/);
     assert.throws(() => checkOutput(ok + 'function ('), /does not parse/);
+  });
+});
+
+describe('UAT build', () => {
+  test('differs from the real build only in the @name line', () => {
+    const uat = makeUat(built.code);
+    const a = built.code.split('\n');
+    const b = uat.split('\n');
+    assert.equal(a.length, b.length);
+    const diff = a.map((l, i) => [l, b[i]]).filter(([x, y]) => x !== y);
+    assert.equal(diff.length, 1);
+    assert.match(diff[0][0], /^\/\/ @name\s+Torn Shop Stock Monitor$/);
+    assert.match(diff[0][1], /^\/\/ @name\s+Torn Shop Stock Monitor \*\*\*UAT\*\*\*$/);
+  });
+
+  test('stops when the @name line is missing', () => {
+    assert.throws(() => makeUat('// ==UserScript==\n// @name X\n'), BuildError);
   });
 });

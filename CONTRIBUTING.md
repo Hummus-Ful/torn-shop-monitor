@@ -36,6 +36,10 @@ npm run build
 ```
 
 This writes `dist/torn-shop-monitor.user.js` (not committed; `dist/` is in `.gitignore`).
+The same build also writes `dist/torn-shop-monitor-uat.user.js`: identical code, only `@name` is
+`Torn Shop Stock Monitor ***UAT***`. Install it as a separate script to test in your browser next to
+the real one (it keeps its own settings and key storage). Turn the real script off while testing,
+since both would otherwise run on the same torn.com page. The UAT file is never released.
 The desktop steps were confirmed on real Torn in milestone 7 (Chrome + Tampermonkey). The Torn PDA steps were confirmed in milestone 9 (Torn PDA on Android, installed from Greasy Fork).
 
 **Tampermonkey or Violentmonkey (desktop, Android)**
