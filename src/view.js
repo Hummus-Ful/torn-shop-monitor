@@ -155,9 +155,24 @@ export function buildWatchGroups({ items, watchList, snapshot, query, bought = 0
 // ---------------------------------------------------------------------------
 // Alert popup
 
+// A wallet amount older than this is not used (for example after a long pause). The status call
+// runs before every stock check, so while checking it is at most one interval old.
+export const WALLET_FRESH_MS = 5 * 60 * 1000;
+
+// The wallet amount if it is known and recent, else null. wallet: { amount, at } or null.
+export function freshWallet(wallet, now) {
+  if (!wallet || typeof wallet !== 'object') return null;
+  const { amount, at } = wallet;
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return null;
+  if (typeof at !== 'number' || !Number.isFinite(at) || Math.abs(now - at) > WALLET_FRESH_MS) return null;
+  return amount;
+}
+
 // alert: { id, at, keys } from shared state, or null
-export function buildAlertRows({ alert, items, snapshot, bought = 0, now }) {
+// wallet: { amount, at } from the status call, or null (unknown); used only when fresh.
+export function buildAlertRows({ alert, items, snapshot, bought = 0, now, wallet = null }) {
   const keys = alert && Array.isArray(alert.keys) ? alert.keys : [];
+  const cash = freshWallet(wallet, now);
   const byKey = new Map(items.map((i) => [itemKey(i.shopId, i.itemId), i]));
   const fetchedAt = snapshot ? snapshot.fetchedAt : null;
   const stale = isStale(fetchedAt, now);
@@ -168,7 +183,7 @@ export function buildAlertRows({ alert, items, snapshot, bought = 0, now }) {
     const s = snapshot && snapshot.items ? snapshot.items[key] : null;
     const stock = s ? s.stock : 0;
     const price = s && typeof s.price === 'number' ? s.price : base.price;
-    const amounts = computeAmounts({ stock, price, bought });
+    const amounts = computeAmounts({ stock, price, bought, wallet: cash });
     rows.push({
       key,
       name: base.name,
@@ -178,6 +193,10 @@ export function buildAlertRows({ alert, items, snapshot, bought = 0, now }) {
       canBuy: amounts.canBuy,
       totalCost: amounts.totalCost,
       remaining: amounts.remaining,
+      walletLimited: amounts.walletLimited === true,
+      affordable: amounts.affordable === undefined ? null : amounts.affordable,
+      fullCount: amounts.fullCount === undefined ? amounts.canBuy : amounts.fullCount, // before the wallet cap
+      walletShort: amounts.walletShort === undefined ? null : amounts.walletShort,
       link: shopLink(shopId),
       linkLabel: 'Go to ' + base.shopName,
     });
@@ -188,6 +207,7 @@ export function buildAlertRows({ alert, items, snapshot, bought = 0, now }) {
     rows,
     stale,
     checkedAgo: fetchedAt ? formatAgo(now - fetchedAt) : 'never',
+    wallet: cash,
     footer: rows.length > 1 ? formatNumber(remaining) + ' left today, shared across all shops' : null,
   };
 }
@@ -385,8 +405,19 @@ export function renderOptions(o) {
     '<div class="tssm-row">' + check('sound', 'Sound', o.sound) + btn('test-sound', 'Test sound') + '</div>' +
     (o.canNotify ? check('notify', 'System notification', o.notify) : '') +
     check('alertOnLoad', 'Alert for items already in stock when Torn opens', o.alertOnLoad) +
+    walletOption(o) +
     check('paused', 'Pause all checks', o.paused)
   );
+}
+
+// Shown always; disabled with a note when the key can't read money. canReadMoney missing
+// counts as allowed (the key info isn't known yet).
+function walletOption(o) {
+  const blocked = o.canReadMoney === false;
+  return '<label class="tssm-check"><input type="checkbox" data-action="option" data-name="useWallet"' +
+    (o.useWallet ? ' checked' : '') + (blocked ? ' disabled' : '') + '>' +
+    esc('Show how many you can afford (reads your wallet; needs a Limited key)') + '</label>' +
+    (blocked ? '<p class="tssm-muted">' + esc('Your key can\u2019t read money') + '</p>' : '');
 }
 
 export function renderKey(k) {
@@ -409,6 +440,34 @@ export function renderKey(k) {
   );
 }
 
+// Why "You can buy now" is lower than stock and allowance allow, when the wallet is the reason.
+function canBuyNote(vm, r) {
+  if (vm.wallet === null || vm.wallet === undefined) return '';
+  if (r.affordable === 0) return ': not enough cash on hand';
+  if (r.walletLimited && r.canBuy > 0) return ' (wallet)';
+  return '';
+}
+
+// The Wallet line: green "$250,000 \u00b7 enough for all 80" when the wallet buys everything stock
+// and allowance allow, red "$1,000 \u00b7 add $200 for all 80" when it doesn't. Plain amount when
+// there is nothing to buy or no price; no line at all without a (fresh) wallet.
+function walletLine(vm, r) {
+  if (vm.wallet === null || vm.wallet === undefined) return '';
+  let text = formatMoney(vm.wallet);
+  let cls = '';
+  if (r.walletShort !== null && r.walletShort !== undefined && r.fullCount > 0) {
+    const all = 'for all ' + formatNumber(r.fullCount);
+    if (r.walletShort > 0) {
+      text += ' \u00b7 add ' + formatMoney(r.walletShort) + ' ' + all;
+      cls = 'tssm-warn';
+    } else {
+      text += ' \u00b7 enough ' + all;
+      cls = 'tssm-ok';
+    }
+  }
+  return '<dt>Wallet</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(text) + '</dd>';
+}
+
 export function renderPopup(vm) {
   if (!vm.rows.length) return '';
   let html =
@@ -421,8 +480,9 @@ export function renderPopup(vm) {
       '<dl class="tssm-alert-grid">' +
       '<dt>' + (vm.stale ? 'Stock when checked' : 'In stock now') + '</dt><dd>' + esc(formatNumber(r.stock)) + '</dd>' +
       '<dt>Price each</dt><dd>' + esc(formatMoney(r.price)) + '</dd>' +
-      '<dt>You can buy now</dt><dd>' + esc(formatNumber(r.canBuy)) + '</dd>' +
+      '<dt>You can buy now</dt><dd>' + esc(formatNumber(r.canBuy) + canBuyNote(vm, r)) + '</dd>' +
       '<dt>Total cost</dt><dd>' + esc(formatMoney(r.totalCost)) + '</dd>' +
+      walletLine(vm, r) +
       '<dt>Allowance left</dt><dd>' + esc(r.remaining) + ' of ' + DAILY_LIMIT + '</dd>' +
       '</dl>' +
       '<div class="tssm-row">' +

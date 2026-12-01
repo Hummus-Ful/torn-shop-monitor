@@ -118,8 +118,16 @@ describe('fetchStatus', () => {
     const request = fakeRequest(ok({ profile: { id: 1, name: 'x', level: 1, gender: 'Male', status } }));
     const api = createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog });
     const r = await api.fetchStatus();
-    assert.deepEqual(r, { ok: true, status: { state: 'Traveling', description: 'Traveling to Mexico', until: 1795000000 } });
+    assert.deepEqual(r, { ok: true, status: { state: 'Traveling', description: 'Traveling to Mexico', until: 1795000000 }, extra: { wallet: null, travel: null } });
     assert.deepEqual(request.calls, [{ url: 'https://api.torn.com/v2/user/basic', headers: { Authorization: 'ApiKey ' + FAKE_KEY } }]);
+  });
+
+  test('with extras: one combined call; only the wallet comes back from money', async () => {
+    const request = fakeRequest(ok({ profile: { id: 1, name: 'x', level: 1, gender: 'Male', status }, money: { points: 3, wallet: 1234, vault: 9, cayman_bank: 5 } }));
+    const api = createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog });
+    const r = await api.fetchStatus(['money']);
+    assert.deepEqual(r.extra, { wallet: 1234, travel: null });
+    assert.deepEqual(request.calls, [{ url: 'https://api.torn.com/v2/user?selections=basic,money', headers: { Authorization: 'ApiKey ' + FAKE_KEY } }]);
   });
 
   test('no key: no request at all', async () => {
