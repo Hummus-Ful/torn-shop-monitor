@@ -27,6 +27,7 @@ green and open a pull request.
 | 1.2.3 Snooze fix, script status pill | Built, tested; checked in the dev preview. Moving to another Torn page no longer counts as Torn being closed (new `tssm.seen` time), so a snooze or an alert already shown isn't repeated; a running snooze is also kept when Torn really was closed. The header pill shows the script's state instead of the travel status: Stopped (salmon) > Paused (yellow: by hand, daily limit, not Okay in Torn, no key, nothing watched) > Retrying (yellow) > Snoozed (yellow, any watched item snoozed) > OK (green, also during a check) > Starting (grey). Not yet checked on live Torn |
 | Key access level | Built, tested; not yet checked on live Torn. The key's level is read from `/v2/key/info` (on Save and once a day), the API key section shows an **Access** line, and the log isn't read with a key that can't read it. Not released |
 | Wallet in the alert (plan 04) | Built, tested; checked in the dev preview. With a Limited or Full key and the option on, the status call is `/v2/user?selections=basic,money` (no extra calls); the popup shows **Wallet** and caps **You can buy now** by it. Not yet checked on live Torn. Not released |
+| Travel arrival (plan 08) | Built, tested; checked in the dev preview (Fly home: heads-up popup 60 s before landing, read again a few seconds after landing, no second alert). With a Minimal key or better the status call also asks for `travel` (no extra calls): exact landing time, no calls during a flight, checking resumes 3 s after landing, and option **Check the shops 1 minute before you land in Torn** (one stock call per flight home). Not yet checked on live Torn (see **Travel arrival check**). Not released |
 | Market value (plan 05) | Built, tested; checked in the dev preview. Watched items show Torn's market value and the gain or loss per item in the watch list and the popup, from `/v2/torn/{ids}/items` (one call an hour for all watched items, any key; option **Show market value**). Not yet checked on live Torn. Not released |
 
 ## Install a local build
@@ -135,7 +136,11 @@ open on the Status section. A trip to Mexico is the shortest. Each step is a yes
 3. Take off. Within 30 s Status says **Not checking: Traveling to Mexico (shops need status
    Okay)**, "Your status" says **Traveling, ends in N min**, and **Next check** matches Torn's own
    landing time. This confirms `status.until` is the landing time in Unix seconds.
-4. A minute later, "API calls, last 60 s" is **0**: no calls during the flight.
+   **Wrong (live check 2026-12-01):** `status.until` is empty while flying, so 1.2 shows only
+   **Traveling** and re-reads the status every 5 minutes. Fixed by plan 08 for Minimal+ keys
+   (landing time from `travel.arrival_at`); see **Travel arrival check**.
+4. A minute later, "API calls, last 60 s" is **0**: no calls during the flight. **Not in 1.2**
+   (one status call every 5 minutes, see step 3); true with plan 08 and a Minimal+ key.
 5. After landing abroad (within a few seconds of the landing time): Status shows Torn's
    description (for example **In Mexico**), "Your status" says **Abroad**, and Next check is at
    most 5 min away. About one call every 5 minutes.
@@ -145,6 +150,22 @@ open on the Status section. A trip to Mexico is the shortest. Each step is a yes
 9. Back in Torn: within about 30 s of landing, Status is **OK**, stock checks run again, and an
    item that is in stock (and wasn't dismissed) alerts.
 10. Optional: in hospital or jail, the same pause shows with Torn's description and release time.
+
+## Travel arrival check
+
+With the plan 08 build and a Minimal or Full key, on desktop or Torn PDA. Keep the panel open on
+the Status section. A trip to Mexico is the shortest. Each step is a yes or no. (The combined
+call's shape, `destination: "Torn"` on the way home and code 16 for a Public key were already
+confirmed live on 2026-12-01; these steps check the built code.)
+
+1. Take off: "Your status" says **Traveling to Mexico, lands HH:MM TCT (in N min)** and the time
+   matches Torn's own landing time. A minute later, "API calls, last 60 s" is **0**, and it stays
+   0 for the whole flight. (Fixes steps 3 and 4 of the Travel check.)
+2. Abroad: "Your status" says **Abroad in Mexico**.
+3. Fly home with a watched item in stock (or one with a low min stock): about 1 minute before
+   landing, the popup says **(!) In stock: you land in Torn in 1 min**; "API calls, last 60 s"
+   shows 2.
+4. After landing: Status **OK** within a few seconds; no second beep for the same item.
 
 ## Development
 
@@ -251,7 +272,10 @@ joins them into one file and removes the `import`/`export` lines.
   check the leader reads `profile.status` from `/v2/user/basic` (one more call per check, about
   4-5 calls a minute in total). Any other state (Traveling, Abroad, Hospital, Jail, Federal, ...)
   pauses stock checks and log reads until `status.until`, and for at least 5 minutes; then the
-  status is read again. No calls at all happen during the pause. The pause lives in shared
+  status is read again. No calls happen during the pause when its end is known; `status.until` is
+  empty while flying (confirmed live 2026-12-01), so without the `travel` selection (Public key)
+  a flight is re-read every 5 minutes. Plan 08 fixes this for Minimal+ keys (see **Exact landing
+  time from `travel`**). The pause lives in shared
   `localStorage` (`tssm.travel`, only state, description and until; never the name), so every
   tab shows it and a tab that takes over keeps it. The panel shows Torn's own description
   ("Traveling to Mexico") and an **I'm back: check now** button (the same as Resume).
@@ -425,6 +449,41 @@ joins them into one file and removes the `import`/`export` lines.
     on the wallet.
   - `statusUrl(extras)` and the `extra` part of `parseUserStatus` are the shared foundation for
     plan 08 (travel arrival), which only adds its `travel` selection.
+- **Exact landing time from `travel` (plan 08).** `status.until` is empty while flying, so the
+  landing time comes only from the `travel` selection (`arrival_at`, Unix seconds).
+  - No extra calls: when the key can read travel (`capabilities().travel`: Minimal or higher),
+    the status read asks `/v2/user?selections=basic,travel` (`basic,money,travel` with the
+    wallet). The same fallback as for the wallet applies: code 16 or a body without
+    `profile.status` means one retry with `/v2/user/basic` and basic only (`extrasOff`) until
+    Save, Resume or a change in the key info; then a flight is re-read every 5 minutes as before.
+  - Only `destination`, `departedAt` and `arrivalAt` (ms) are stored, in `tssm.travel`
+    (`extra.travel`); `method` and `time_left` are dropped (`arrival_at` doesn't drift).
+  - Flying home (`destination: "Torn"`): the next status read is 3 s after landing
+    (`LANDING_GRACE_MS`), with no 5-minute floor, as the time is exact. Flying out: no reads until
+    landing abroad (and at least 5 minutes); abroad keeps the 5-minute re-check, as there is
+    nothing to buy abroad in the city shops.
+  - The panel's "Your status" row and the pill tooltip say "Traveling to Torn, lands 14:05 TCT
+    (in 4 min)" (TCT = UTC) or "Abroad in Mexico"; the Status line keeps Torn's own description.
+- **Landing heads-up (plan 08).** Option **Check the shops 1 minute before you land in Torn** (on
+  by default, `landingHeadsUp`; disabled with "Needs a Minimal key or better" when the key can't
+  read travel).
+  - Why one stock check 60 s before landing (`LANDING_LEAD_MS`): the user lands in a minute and
+    can go to the shop at once, instead of waiting for the first check after landing. It costs
+    one stock call per flight home; no log read, since nothing can be bought from the city shops
+    in the air, so the count from before the flight is still right.
+  - The read at that time still says Traveling. The poller then runs the normal stock check and
+    calls `onResult(parsed, at, { preLanding: { arrivalAt } })`; `decideAlerts` runs as if the
+    user were here (`travelling: false`). The alert stores `preLandingAt` so the popup header says
+    "(!) In stock: you land in Torn in 1 min" until the landing time.
+  - Items that alert count as notified as usual, so they don't alert a second time on landing
+    while still in stock.
+  - `onAway` isn't called on that path: it would clear the alert the check is about to show and
+    re-arm its items. If the user is still Traveling after landing (a delay), the next read calls
+    `onAway` as usual, which closes the popup and re-arms the items.
+  - Once per flight: `preLandingDoneFor` (the flight's `arrivalAt`) in `tssm.travel`, so a tab
+    takeover or Resume in between doesn't repeat it; a new flight has another `arrivalAt`.
+  - After the heads-up, `nextCheckAt` is the landing time + 3 s whatever the result (a stop error
+    still stops checking as usual).
 - **Market value from `/v2/torn/{ids}/items` (plan 05).** The watch list and the popup show
   Torn's market value next to the shop price: "Market $4,950 · +$2,450 each".
   - One call reads every watched item (comma-separated IDs, at most 100 per call, sorted so the
@@ -485,9 +544,17 @@ joins them into one file and removes the `import`/`export` lines.
 - **Line endings:** git on Windows converts LF to CRLF on checkout. Tests that compare generated
   text normalise line endings first.
 - **Error codes** 1, 8, 9, 10, 13, 16, 17 and 18 still need checking against Torn's API docs page.
-- **`status.until` is a Unix time in seconds, not a duration** (landing time, hospital or jail
-  release). `0` or `null` (as when abroad) means "no end time": ask again in 5 minutes. A small
-  positive value (before 2001) is read as seconds from now, in case Torn ever sends a duration.
+- **`status.until` is a Unix time in seconds, not a duration** (hospital or jail release). It is
+  **empty while flying** (confirmed live 2026-12-01, flight from China to Torn), so it is not the
+  landing time: that comes only from `travel.arrival_at` (plan 08). `0` or `null` (as when abroad
+  or flying) means "no end time": ask again in 5 minutes. A small positive value (before 2001) is
+  read as seconds from now, in case Torn ever sends a duration.
+- **`travel` holds the last flight even when Okay.** Its `destination` and times are only used
+  while the status is Traveling or Abroad; when Okay they describe an old flight and are ignored.
+  A user who never flew gets `method`, `departed_at` and `arrival_at` as `null`.
+- **At the heads-up read the new plan has no `preLandingAt`.** `planAway` only sets it while it is
+  in the future, and the read made at that moment is at or after it. The poller therefore uses
+  the `preLandingAt` planned by the previous read for the same flight (same `arrivalAt`).
 - **A Public key can read `/v2/user/basic`** (Torn's OpenAPI spec: "Requires public access
   key"), so travel detection works with every key level. The code 16 handling stays as a safety
   net only.

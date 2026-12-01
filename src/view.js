@@ -221,8 +221,11 @@ export function buildAlertRows({ alert, items, snapshot, bought = 0, now, wallet
     });
   }
   const remaining = Math.max(0, DAILY_LIMIT - bought);
+  const preLandingAt = alert && typeof alert.preLandingAt === 'number' && Number.isFinite(alert.preLandingAt) ? alert.preLandingAt : null;
   return {
     id: alert ? alert.id : null,
+    // The landing heads-up alert: header says when you land, until you have landed.
+    header: preLandingAt !== null && preLandingAt > now ? '(!) In stock: you land in Torn ' + formatIn(preLandingAt - now) : '(!) In stock',
     rows,
     stale,
     checkedAgo: fetchedAt ? formatAgo(now - fetchedAt) : 'never',
@@ -251,6 +254,23 @@ const PLATFORM_TEXT = {
   none: 'No userscript manager found: no requests are made',
 };
 
+// TCT (= UTC) clock time of a ms timestamp, 'HH:MM'.
+function tct(ms) {
+  return new Date(ms).toISOString().slice(11, 16);
+}
+
+// The "Your status" text while away: where you fly to and when you land when the travel
+// selection is known, else the state and when it ends (if Torn says).
+export function awayText(away, now) {
+  if (!away) return '';
+  const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+  if (away.state === 'Traveling' && away.destination && fin(away.arrivalAt)) {
+    return 'Traveling to ' + away.destination + ', lands ' + tct(away.arrivalAt) + ' TCT (' + formatIn(away.arrivalAt - now) + ')';
+  }
+  if (away.state === 'Abroad' && away.destination) return 'Abroad in ' + away.destination;
+  return away.state + (away.until && away.until > now ? ', ends ' + formatIn(away.until - now) : '');
+}
+
 // platform: 'pda' | 'gm' | 'none' (from the platform layer); no row when missing.
 // travel: the travel tracker's stored state (or null when there is none).
 // snoozed: how many watched items are snoozed right now.
@@ -270,7 +290,7 @@ export function buildStatus({ state, now, leader, travel, platform, snoozed = 0 
   rows.push(['This tab checks', leader ? 'yes' : 'no (another Torn tab does)']);
   rows.push(['API calls, last 60 s', formatNumber(callsIn(st.calls, now))]);
   if (st.lastError) rows.push(['Last error', st.lastError.message + ' (' + formatAgo(now - st.lastError.at) + ')']);
-  if (away) rows.push(['Your status', away.state + (away.until && away.until > now ? ', ends ' + formatIn(away.until - now) : '')]);
+  if (away) rows.push(['Your status', awayText(away, now)]);
   if (tr.mode === 'unavailable') rows.push(['Travel check', 'Off: ' + tr.reason + '. Alerts also show while flying or abroad.']);
   else if (tr.failCount > 0 && tr.lastError) {
     rows.push(['Travel check', 'Failing (' + tr.failCount + ' in a row): ' + tr.lastError.message + '. Checking carries on as if your status were Okay.']);
@@ -279,6 +299,7 @@ export function buildStatus({ state, now, leader, travel, platform, snoozed = 0 
   if (snoozed > 0 && !st.stopped) rows.push(['Snoozed', formatNumber(snoozed) + (snoozed === 1 ? ' item' : ' items')]);
   const pill = scriptPill(st, away, snoozed);
   pill.title = pill.code === 'snoozed' ? status + ', ' + formatNumber(snoozed) + ' snoozed' : status;
+  if (away && pill.code === 'paused' && st.status !== 'noKey') pill.title = awayText(away, now);
   return { rows, stopped: !!st.stopped, keyProblem: !!(st.stopped && st.stopped.keyProblem), away: !!away, limitReached: limitPaused, pill };
 }
 
@@ -433,6 +454,7 @@ export function renderOptions(o) {
     check('alertOnLoad', 'Alert for items already in stock when Torn opens', o.alertOnLoad) +
     walletOption(o) +
     check('showMarket', 'Show market value (one API call per hour)', o.showMarket) +
+    headsUpOption(o) +
     check('paused', 'Pause all checks', o.paused)
   );
 }
@@ -445,6 +467,16 @@ function walletOption(o) {
     (o.useWallet ? ' checked' : '') + (blocked ? ' disabled' : '') + '>' +
     esc('Show how many you can afford (reads your wallet; needs a Limited key)') + '</label>' +
     (blocked ? '<p class="tssm-muted">' + esc('Your key can\u2019t read money') + '</p>' : '');
+}
+
+// Shown always; disabled with a note when the key can't read travel. canReadTravel missing
+// counts as allowed (the key info isn't known yet).
+function headsUpOption(o) {
+  const blocked = o.canReadTravel === false;
+  return '<label class="tssm-check"><input type="checkbox" data-action="option" data-name="landingHeadsUp"' +
+    (o.landingHeadsUp ? ' checked' : '') + (blocked ? ' disabled' : '') + '>' +
+    esc('Check the shops 1 minute before you land in Torn (one extra call per flight)') + '</label>' +
+    (blocked ? '<p class="tssm-muted">' + esc('Needs a Minimal key or better') + '</p>' : '');
 }
 
 // What each key level lets the script do, shown at the bottom of the API key tab.
@@ -511,7 +543,7 @@ function walletLine(vm, r) {
 export function renderPopup(vm) {
   if (!vm.rows.length) return '';
   let html =
-    '<div class="tssm-popup-head"><strong>(!) In stock</strong>' +
+    '<div class="tssm-popup-head"><strong>' + esc(vm.header || '(!) In stock') + '</strong>' +
     '<button type="button" class="tssm-icon" data-action="dismiss-all" aria-label="Dismiss all for the day" title="Dismiss all for the day">\u00d7</button></div>';
   for (const r of vm.rows) {
     html +=

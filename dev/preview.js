@@ -43,6 +43,28 @@ const buys = JSON.parse(sessionStorage.getItem('preview.buys') || '[]');
 // Fake user status for /v2/user/basic, kept for this browser tab only.
 const OKAY = { description: 'Okay', details: null, state: 'Okay', color: 'green', until: null };
 let fakeStatus = JSON.parse(sessionStorage.getItem('preview.status') || 'null') || OKAY;
+// Fake travel part of the combined call (Torn's raw shape), kept for this browser tab only.
+// Default: never flown.
+const NEVER_FLOWN = { destination: 'Torn', method: null, departed_at: null, arrival_at: null, time_left: 0 };
+let fakeTravel = JSON.parse(sessionStorage.getItem('preview.travel') || 'null') || NEVER_FLOWN;
+// A fake flight lands by itself: after arrival_at the status is Okay (home) or Abroad. Like
+// Torn, status.until stays empty while flying; the landing time is only in travel.arrival_at.
+function currentStatus() {
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (fakeStatus.state === 'Traveling' && typeof fakeTravel.arrival_at === 'number' && fakeTravel.arrival_at <= nowSec) {
+    fakeStatus = fakeTravel.destination === 'Torn'
+      ? OKAY
+      : { description: 'In ' + fakeTravel.destination, details: null, state: 'Abroad', color: 'blue', until: 0 };
+    fakeTravel = { ...fakeTravel, time_left: 0 };
+    sessionStorage.setItem('preview.status', JSON.stringify(fakeStatus));
+    sessionStorage.setItem('preview.travel', JSON.stringify(fakeTravel));
+    log('Fake flight landed: ' + fakeStatus.description);
+  }
+  if (fakeStatus.state === 'Traveling' && typeof fakeTravel.arrival_at === 'number') {
+    return { travel: { ...fakeTravel, time_left: Math.max(0, fakeTravel.arrival_at - nowSec) }, status: fakeStatus };
+  }
+  return { travel: fakeTravel, status: fakeStatus };
+}
 // Fake key level for /v2/key/info, kept for this browser tab only.
 const MINIMAL_USER = ['basic', 'timestamp', 'travel'];
 const ACCESS = {
@@ -79,14 +101,16 @@ async function fakeRequest(url, headers) {
     if (selections.some((s) => !ACCESS[fakeAccess].user.includes(s))) {
       return { status: 200, text: JSON.stringify({ error: { code: 16, error: 'Access level of this key is not high enough' } }) };
     }
-    const body = { profile: { id: 1, name: 'Preview', level: 1, gender: 'Enby', status: fakeStatus } };
+    const now = currentStatus();
+    const body = { profile: { id: 1, name: 'Preview', level: 1, gender: 'Enby', status: now.status } };
     if (selections.includes('money')) {
       body.money = { points: 0, wallet: fakeWallet, company: 0, vault: 0, cayman_bank: 0, city_bank: null, faction: null, daily_networth: fakeWallet };
     }
+    if (selections.includes('travel')) body.travel = now.travel;
     return { status: 200, text: JSON.stringify(body) };
   }
   if (url.includes('/v2/user/basic')) {
-    return { status: 200, text: JSON.stringify({ profile: { id: 1, name: 'Preview', level: 1, gender: 'Enby', status: fakeStatus } }) };
+    return { status: 200, text: JSON.stringify({ profile: { id: 1, name: 'Preview', level: 1, gender: 'Enby', status: currentStatus().status } }) };
   }
   if (url.includes('/v2/user/log')) {
     const logReply = nextLogReply;
@@ -194,10 +218,29 @@ const STATUSES = {
 for (const b of document.querySelectorAll('[data-status]')) {
   b.addEventListener('click', () => {
     fakeStatus = STATUSES[b.getAttribute('data-status')]();
+    // These statuses come without a flight (as for a Public key, or no travel data).
+    fakeTravel = NEVER_FLOWN;
     sessionStorage.setItem('preview.status', JSON.stringify(fakeStatus));
+    sessionStorage.setItem('preview.travel', JSON.stringify(fakeTravel));
     log('Fake status: ' + fakeStatus.description + '; status read within 5 s');
     checkNow();
   });
+}
+// A fake flight landing in 2 minutes, left 20 minutes ago. status.until is empty, as on Torn.
+function fly(destination) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  fakeTravel = { destination, method: 'Standard', departed_at: nowSec - 20 * 60, arrival_at: nowSec + 120, time_left: 120 };
+  fakeStatus = {
+    description: destination === 'Torn' ? 'Traveling from Mexico to Torn' : 'Traveling to ' + destination,
+    details: '', state: 'Traveling', color: 'blue', until: null, plane_image_type: 'airliner',
+  };
+  sessionStorage.setItem('preview.travel', JSON.stringify(fakeTravel));
+  sessionStorage.setItem('preview.status', JSON.stringify(fakeStatus));
+  log('Fake flight to ' + destination + ', lands in 2 min; status read within 5 s');
+  checkNow();
+}
+for (const b of document.querySelectorAll('[data-fly]')) {
+  b.addEventListener('click', () => fly(b.getAttribute('data-fly')));
 }
 for (const b of document.querySelectorAll('[data-access]')) {
   b.addEventListener('click', () => {

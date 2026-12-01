@@ -1,7 +1,7 @@
 import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseUserStatus, planAway, createTravelTracker, statusUrl, TRAVEL_KEY, AWAY_MIN_MS } from '../src/travel.js';
+import { parseUserStatus, parseTravel, planAway, createTravelTracker, statusUrl, TRAVEL_KEY, AWAY_MIN_MS, LANDING_GRACE_MS, LANDING_LEAD_MS, DEST_TORN } from '../src/travel.js';
 import { FakeStorage, FakeClock } from './support/helpers.js';
 
 const T0 = Date.UTC(2026, 10, 27, 12, 0, 0);
@@ -245,5 +245,169 @@ describe('travel tracker: extra selections', () => {
     assert.deepEqual(tr.extra(), { wallet: 1234, walletAt: T0, travel: null });
     const dump = storage.dump();
     for (const s of ['vault', 'points', 'cayman', 'networth', 'TestKey']) assert.ok(!dump.includes(s), s);
+  });
+});
+
+// Taken live on 2026-12-01 during an airstrip flight home from China: status.until is empty
+// while flying, the landing time is only in travel.arrival_at (Unix seconds).
+const LIVE_STATUS = { description: 'Traveling from China to Torn', details: '', state: 'Traveling', color: 'blue', until: null, plane_image_type: 'light_aircraft' };
+const LIVE_TRAVEL = { destination: 'Torn', method: 'Airstrip', departed_at: 1796115435, arrival_at: 1796124975, time_left: 2397 };
+const LIVE_NOW = (LIVE_TRAVEL.arrival_at - LIVE_TRAVEL.time_left) * 1000;
+const LIVE_ARRIVAL = 1796124975000;
+
+describe('parseTravel', () => {
+  test('the live sample: destination and times in ms; no method or time_left', () => {
+    assert.deepEqual(parseTravel(LIVE_TRAVEL), { destination: 'Torn', departedAt: 1796115435000, arrivalAt: LIVE_ARRIVAL });
+  });
+  test('never flown: null times', () => {
+    assert.deepEqual(parseTravel({ destination: 'Torn', method: null, departed_at: null, arrival_at: null, time_left: 0 }),
+      { destination: 'Torn', departedAt: null, arrivalAt: null });
+  });
+  test('times that are not Unix seconds are null', () => {
+    assert.deepEqual(parseTravel({ destination: 'Mexico', departed_at: 5, arrival_at: '1796124975' }),
+      { destination: 'Mexico', departedAt: null, arrivalAt: null });
+  });
+  test('garbage is null, never throws', () => {
+    for (const t of [null, undefined, 'x', 5, {}, { destination: '' }, { destination: 3 }, []]) assert.equal(parseTravel(t), null, JSON.stringify(t));
+  });
+  test('parseUserStatus keeps the parsed travel part', () => {
+    const r = parseUserStatus({ ...body(LIVE_STATUS), travel: LIVE_TRAVEL });
+    assert.deepEqual(r.status, { state: 'Traveling', description: 'Traveling from China to Torn', until: null });
+    assert.deepEqual(r.extra.travel, { destination: 'Torn', departedAt: 1796115435000, arrivalAt: LIVE_ARRIVAL });
+  });
+});
+
+describe('planAway with travel', () => {
+  const tr = parseTravel(LIVE_TRAVEL);
+
+  test('flying home (live sample): until = landing, resume 3 s after, heads-up 60 s before', () => {
+    const a = planAway(parseUserStatus(body(LIVE_STATUS)).status, LIVE_NOW, tr);
+    assert.equal(a.until, LIVE_ARRIVAL);
+    assert.equal(a.arrivalAt, LIVE_ARRIVAL);
+    assert.equal(a.destination, DEST_TORN);
+    assert.equal(a.resumeAt, LIVE_ARRIVAL + LANDING_GRACE_MS);
+    assert.equal(a.preLandingAt, LIVE_ARRIVAL - LANDING_LEAD_MS);
+    assert.equal(LANDING_GRACE_MS, 3000);
+    assert.equal(LANDING_LEAD_MS, 60000);
+  });
+
+  test('landing in under 5 minutes: no 5-minute floor', () => {
+    const a = planAway(LIVE_STATUS, LIVE_ARRIVAL - 2 * MIN, tr);
+    assert.equal(a.resumeAt, LIVE_ARRIVAL + 3000);
+    assert.equal(a.preLandingAt, LIVE_ARRIVAL - 60000);
+  });
+
+  test('landing in 30 s: no heads-up', () => {
+    const a = planAway(LIVE_STATUS, LIVE_ARRIVAL - 30000, tr);
+    assert.equal(a.preLandingAt, null);
+    assert.equal(a.resumeAt, LIVE_ARRIVAL + 3000);
+  });
+
+  test('flying out: no reads until landing abroad, 5-minute floor kept, no heads-up', () => {
+    const out = { destination: 'Mexico', departedAt: T0 - 5 * MIN, arrivalAt: T0 + 20 * MIN };
+    const st = { state: 'Traveling', description: 'Traveling to Mexico', until: null };
+    const a = planAway(st, T0, out);
+    assert.equal(a.until, T0 + 20 * MIN);
+    assert.equal(a.destination, 'Mexico');
+    assert.equal(a.resumeAt, T0 + 20 * MIN + 3000);
+    assert.equal(a.preLandingAt, null);
+    const soon = planAway(st, T0, { ...out, arrivalAt: T0 + MIN });
+    assert.equal(soon.resumeAt, T0 + AWAY_MIN_MS);
+  });
+
+  test('abroad: as before, with the destination for display', () => {
+    const a = planAway({ state: 'Abroad', description: 'In Mexico', until: 0 }, T0, { destination: 'Mexico', departedAt: T0 - 30 * MIN, arrivalAt: T0 - 10 * MIN });
+    assert.equal(a.destination, 'Mexico');
+    assert.equal(a.resumeAt, T0 + AWAY_MIN_MS);
+    assert.equal(a.until, null);
+    assert.equal(a.preLandingAt, null);
+  });
+
+  test('without travel data, a landing time in the past, or Hospital: the result without travel', () => {
+    const st = { state: 'Traveling', description: 'Traveling to Torn', until: null };
+    const plain = { state: 'Traveling', description: 'Traveling to Torn', until: null, resumeAt: T0 + AWAY_MIN_MS };
+    assert.deepEqual(planAway(st, T0), plain);
+    assert.deepEqual(planAway(st, T0, null), plain);
+    assert.deepEqual(planAway(st, T0, { destination: 'Torn', departedAt: null, arrivalAt: null }), plain);
+    assert.deepEqual(planAway(st, T0, { destination: 'Torn', departedAt: T0 - MIN, arrivalAt: T0 - 1 }), plain);
+    const h = { state: 'Hospital', description: 'In hospital', until: (T0 + 10 * MIN) / 1000 };
+    assert.deepEqual(planAway(h, T0, tr), planAway(h, T0));
+  });
+});
+
+describe('travel tracker: travel selection', () => {
+  const CODE16 = { ok: false, error: { code: 16, kind: 'api', message: 'Access level of this key is not high enough' } };
+  const NO_STATUS = { ok: false, error: { code: null, kind: 'invalid-response', message: 'Response has no profile status' } };
+  const reply = (status, travel) => parseUserStatus({ ...body(status), ...(travel ? { travel } : {}) });
+  const setup = (replies, now = LIVE_NOW) => {
+    const storage = new FakeStorage();
+    const clock = new FakeClock(now);
+    const asked = [];
+    let onCalls = 0;
+    const api = {
+      async fetchStatus(want) {
+        asked.push(want);
+        return replies.length > 1 ? replies.shift() : replies[0];
+      },
+    };
+    const tr = createTravelTracker({ storage, api, clock, extras: () => ['travel'], onCall: () => onCalls++ });
+    return { tr, storage, clock, asked, onCalls: () => onCalls };
+  };
+
+  test('flying home: the pause ends 3 s after landing; only destination and times are stored', async () => {
+    const { tr, storage } = setup([reply(LIVE_STATUS, LIVE_TRAVEL)]);
+    assert.equal(await tr.read(), 'away');
+    assert.equal(tr.away().resumeAt, LIVE_ARRIVAL + 3000);
+    assert.equal(tr.away().preLandingAt, LIVE_ARRIVAL - 60000);
+    assert.deepEqual(tr.extra().travel, { destination: 'Torn', departedAt: 1796115435000, arrivalAt: LIVE_ARRIVAL });
+    const dump = storage.dump();
+    for (const s of ['Airstrip', 'method', 'time_left', '2397', 'TestKey']) assert.ok(!dump.includes(s), s);
+  });
+
+  test('Okay: the old flight in travel is not used for the pause', async () => {
+    const { tr } = setup([reply(OKAY, LIVE_TRAVEL)]);
+    assert.equal(await tr.read(), 'okay');
+    assert.equal(tr.away(), null);
+  });
+
+  test('Hospital: travel is ignored', async () => {
+    const h = { description: 'In hospital', details: '', state: 'Hospital', color: 'red', until: Math.floor(LIVE_NOW / 1000) + 600 };
+    const { tr } = setup([reply(h, LIVE_TRAVEL)]);
+    await tr.read();
+    assert.equal(tr.away().destination, undefined);
+    assert.equal(tr.away().resumeAt, LIVE_NOW + 600000);
+  });
+
+  test('code 16 on basic,travel: retry once without, onCall once, then basic only until reset()', async () => {
+    const { tr, asked, onCalls } = setup([CODE16, reply(LIVE_STATUS), reply(LIVE_STATUS), reply(LIVE_STATUS, LIVE_TRAVEL)]);
+    assert.equal(await tr.read(), 'away');
+    assert.deepEqual(asked, [['travel'], []]);
+    assert.equal(onCalls(), 1);
+    assert.equal(tr.get().extrasOff, true);
+    assert.equal(tr.away().resumeAt, LIVE_NOW + AWAY_MIN_MS, 'no travel data: the 5-minute re-check');
+    await tr.read();
+    assert.deepEqual(asked[2], []);
+    tr.reset();
+    assert.equal(tr.get().extrasOff, false);
+    await tr.read();
+    assert.deepEqual(asked[3], ['travel']);
+    assert.equal(tr.away().arrivalAt, LIVE_ARRIVAL);
+  });
+
+  test('ok without a profile: same fallback', async () => {
+    const { tr, asked, onCalls } = setup([NO_STATUS, reply(LIVE_STATUS)]);
+    assert.equal(await tr.read(), 'away');
+    assert.deepEqual(asked, [['travel'], []]);
+    assert.equal(onCalls(), 1);
+    assert.equal(tr.get().extrasOff, true);
+  });
+
+  test('markPreLanding() stores the flight whose heads-up ran', async () => {
+    const { tr } = setup([reply(LIVE_STATUS, LIVE_TRAVEL)]);
+    await tr.read();
+    tr.markPreLanding(LIVE_ARRIVAL);
+    assert.equal(tr.get().preLandingDoneFor, LIVE_ARRIVAL);
+    await tr.read();
+    assert.equal(tr.get().preLandingDoneFor, LIVE_ARRIVAL, 'kept across reads');
   });
 });

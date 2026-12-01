@@ -11,6 +11,7 @@ import {
   TICK_MS,
 } from '../src/leader.js';
 import { createApiClient } from '../src/api.js';
+import { createTravelTracker } from '../src/travel.js';
 import { FakeStorage, FakeClock, loadFixture, FAKE_KEY } from './support/helpers.js';
 
 const quietLog = { info() {}, warn() {}, error() {} };
@@ -493,5 +494,103 @@ describe('poller with market values', () => {
     await makeTab('A', world).poller.tick();
     await makeTab('B', world, { market }).poller.tick();
     assert.equal(market.reads.length, 0);
+  });
+});
+
+describe('poller: landing heads-up', () => {
+  const MIN = 60000;
+  // A flight home landing at T (status.until empty, as on Torn), read through the real tracker.
+  function setup({ headsUp = true } = {}) {
+    const world = makeWorld(okResponse);
+    world.settings = { ...world.settings, landingHeadsUp: headsUp };
+    const T = world.clock.now() + 10 * MIN;
+    const flight = { destination: 'Torn', departedAt: T - 30 * MIN, arrivalAt: T };
+    const flying = { ok: true, status: { state: 'Traveling', description: 'Traveling to Torn', until: null }, extra: { wallet: null, travel: flight } };
+    const okay = { ok: true, status: { state: 'Okay', description: 'Okay', until: null }, extra: { wallet: null, travel: flight } };
+    const status = { calls: [], reply: flying };
+    const statusApi = {
+      async fetchStatus(want) {
+        status.calls.push({ at: world.clock.now(), want });
+        return status.reply;
+      },
+    };
+    const travel = createTravelTracker({ storage: world.storage, api: statusApi, clock: world.clock, extras: () => ['travel'] });
+    const opts = [];
+    let aways = 0;
+    const tab = (id) => makeTab(id, world, {
+      travel,
+      onAway: () => aways++,
+      onResult: (parsed, at, o) => opts.push({ at, o }),
+    });
+    return { world, T, status, okay, travel, opts, aways: () => aways, tab };
+  }
+
+  test('one stock check 60 s before landing, then the next read 3 s after landing', async () => {
+    const s = setup();
+    const a = s.tab('A');
+    assert.equal(await a.poller.tick(), 'away');
+    assert.equal(a.shared.get().nextCheckAt, s.T - MIN, 'waits for the heads-up');
+    assert.equal(s.aways(), 1);
+    assert.equal(s.world.calls.length, 0);
+
+    await s.world.clock.advance(s.T - MIN - s.world.clock.now() - 1000);
+    assert.equal(await a.poller.tick(), 'waiting');
+    await s.world.clock.advance(1000);
+    assert.equal(await a.poller.tick(), 'preLanding');
+    assert.equal(s.status.calls.length, 2, 'one status call');
+    assert.equal(s.world.calls.length, 1, 'one stock call');
+    assert.equal(a.statuses.at(-1).callsLastMinute, 2);
+    assert.deepEqual(s.opts.map((x) => x.o), [{ preLanding: { arrivalAt: s.T } }]);
+    assert.equal(s.aways(), 1, 'no onAway on the heads-up path');
+    assert.equal(a.shared.get().nextCheckAt, s.T + 3000);
+    assert.equal(a.shared.get().status, 'away');
+
+    await s.world.clock.advance(s.T + 3000 - s.world.clock.now() - 1);
+    assert.equal(await a.poller.tick(), 'waiting');
+    s.status.reply = s.okay;
+    await s.world.clock.advance(1);
+    assert.equal(await a.poller.tick(), 'checked');
+    assert.equal(s.status.calls.length, 3);
+    assert.equal(s.world.calls.length, 2);
+    assert.equal(s.opts.at(-1).o, undefined, 'a normal check after landing');
+  });
+
+  test('option off: no stock call before landing; next read 3 s after landing', async () => {
+    const s = setup({ headsUp: false });
+    const a = s.tab('A');
+    await a.poller.tick();
+    assert.equal(a.shared.get().nextCheckAt, s.T + 3000);
+    await s.world.clock.advance(s.T - s.world.clock.now());
+    await a.poller.tick();
+    assert.equal(s.world.calls.length, 0);
+    assert.equal(s.status.calls.length, 1, 'no calls during the flight');
+  });
+
+  test('one heads-up per flight, also when another tab takes over', async () => {
+    const s = setup();
+    const a = s.tab('A');
+    await a.poller.tick();
+    await s.world.clock.advance(s.T - MIN - s.world.clock.now());
+    assert.equal(await a.poller.tick(), 'preLanding');
+    assert.equal(s.travel.get().preLandingDoneFor, s.T);
+    a.poller.stop(); // the leader closes
+    const b = s.tab('B');
+    // Pretend B's schedule was reset (e.g. a Resume) while still in the air before landing.
+    b.shared.update({ nextCheckAt: null });
+    assert.equal(await b.poller.tick(), 'away');
+    assert.equal(s.world.calls.length, 1, 'no second heads-up');
+    assert.equal(b.shared.get().nextCheckAt, s.T + 3000);
+  });
+
+  test('a failed heads-up check still waits for landing', async () => {
+    const s = setup();
+    s.world.api = { fetchCityShops: async () => ({ ok: false, error: { code: null, kind: 'network', message: 'offline' } }) };
+    const a = s.tab('A');
+    await a.poller.tick();
+    await s.world.clock.advance(s.T - MIN - s.world.clock.now());
+    assert.equal(await a.poller.tick(), 'failed');
+    assert.equal(a.shared.get().nextCheckAt, s.T + 3000);
+    assert.equal(a.shared.get().lastError.kind, 'network');
+    assert.equal(s.opts.length, 0);
   });
 });

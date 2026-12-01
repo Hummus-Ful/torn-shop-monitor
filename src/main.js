@@ -10,6 +10,8 @@
 // "You can buy now" uses a fresh count; the count is shown in every tab's Today section.
 // Before each check the leader reads the user's status: when it isn't "Okay" (flying, abroad,
 // hospital, jail, ...), checks and log reads pause, and an open alert goes back to "held".
+// With a Minimal key or better the same call reads the flight's exact landing time: checking
+// resumes 3 s after landing, with an optional heads-up stock check 60 s before landing in Torn.
 // Once today's count reaches 100 (from the log or set by hand), checks and log reads pause
 // until 00:00 TCT, or until the count is set below 100 by hand.
 // The leader also reads the key's access level (once per key, then daily), so the log is never
@@ -51,6 +53,7 @@ export function readSettings(S) {
     alertOnLoad: S.get('alertOnLoad', true) !== false,
     useWallet: S.get('useWallet', true) !== false,
     showMarket: S.get('showMarket', true) !== false,
+    landingHeadsUp: S.get('landingHeadsUp', true) !== false,
     watchList: Array.isArray(wl) ? wl.filter(validEntry) : [],
   };
 }
@@ -147,20 +150,21 @@ export function createApp(deps) {
       const couldRead = capabilities(before).log;
       const r = await keyInfo.read();
       if (!couldRead && keyCapabilities().log && purchases) purchases.reset();
-      // The key info changed: the extra status selections (wallet) may work now.
+      // The key info changed: the extra status selections (wallet, travel) may work now.
       if (travel && JSON.stringify(before) !== JSON.stringify(keyInfo.last())) travel.retryExtras();
       return r;
     },
   };
 
   // The wallet is read with the status, in the same call, when the option is on and the key
-  // can read money.
+  // can read money. The travel selection (exact landing time) too, whenever the key can read it.
   const wantWallet = () => readSettings(S).useWallet && keyCapabilities().money;
+  const statusExtras = () => [...(wantWallet() ? ['money'] : []), ...(keyCapabilities().travel ? ['travel'] : [])];
   // Needs an API client that can read the status; without one, checking never pauses.
   const travel = typeof api.fetchStatus === 'function'
     ? createTravelTracker({
       storage, api, clock,
-      extras: () => (wantWallet() ? ['money'] : []),
+      extras: statusExtras,
       // A retry inside a status read (the combined call failed) is counted like any other call.
       onCall: () => shared.update({ calls: recordCall(shared.get().calls, clock.now()) }),
     })
@@ -196,13 +200,17 @@ export function createApp(deps) {
   }
 
   // ---- Leader only: after each successful check ------------------------------
-  async function onResult(parsed, at) {
+  // opts.preLanding = { arrivalAt }: the landing heads-up check, 60 s before landing in Torn.
+  // Items alert as if the user were here (that is the point), and count as notified, so they
+  // don't alert again on landing while still in stock.
+  async function onResult(parsed, at, opts = {}) {
+    const preLanding = opts && opts.preLanding ? opts.preLanding : null;
     const settings = readSettings(S);
     const oldExtras = S.get('extras', []);
     const merged = mergeCatalog(catalog, oldExtras, parsed);
     if (JSON.stringify(merged.extras) !== JSON.stringify(oldExtras)) S.set('extras', merged.extras);
 
-    const travelling = isTravelling();
+    const travelling = preLanding ? false : isTravelling();
     const decide = () => decideAlerts({
       watchList: settings.watchList,
       parsed,
@@ -213,8 +221,10 @@ export function createApp(deps) {
       alertOnLoad: settings.alertOnLoad,
     });
     let r = decide();
-    // About to alert: make sure the count (and so "You can buy now") is fresh.
-    if (r.alerts.length && purchases && purchases.canRead() && !purchases.isFresh(clock.now())) {
+    // About to alert: make sure the count (and so "You can buy now") is fresh. Not for the
+    // landing heads-up: nothing can be bought from the city shops during a flight, so the count
+    // from before it is still right, and the heads-up stays one call.
+    if (!preLanding && r.alerts.length && purchases && purchases.canRead() && !purchases.isFresh(clock.now())) {
       await poller.readLog();
       r = decide();
     }
@@ -226,7 +236,9 @@ export function createApp(deps) {
     const keep = old.filter((k) => r.records[k] && r.records[k].state === 'in' && r.records[k].notified);
     const fresh = r.alerts.map((a) => a.key).filter((k) => !keep.includes(k));
     if (fresh.length) {
-      writeJson(storage, ALERT_KEY, { id: at + ':' + fresh.join(','), at, keys: keep.concat(fresh) });
+      const next = { id: at + ':' + fresh.join(','), at, keys: keep.concat(fresh) };
+      if (preLanding) next.preLandingAt = preLanding.arrivalAt;
+      writeJson(storage, ALERT_KEY, next);
       if (settings.sound) ui.playSound();
       if (settings.notify && platform.notify) {
         const first = r.alerts.find((a) => a.key === fresh[0]);
@@ -235,7 +247,8 @@ export function createApp(deps) {
           .map((a) => a.live.name + ': ' + formatNumber(a.live.stock) + ' at ' + a.live.shopName)
           .join('\n');
         const link = buildAlertRows({ alert: { keys: [first.key] }, items: allItems(), snapshot: null, now: at }).rows[0].link;
-        platform.notify({ title: 'Torn shop: back in stock', text, onClick: () => ui.openUrl(link) });
+        const title = preLanding ? 'Torn shop: in stock, you land in Torn soon' : 'Torn shop: back in stock';
+        platform.notify({ title, text, onClick: () => ui.openUrl(link) });
       }
     } else if (old.length !== keep.length) {
       writeJson(storage, ALERT_KEY, keep.length ? { ...alert, keys: keep } : null);
@@ -293,7 +306,7 @@ export function createApp(deps) {
         snoozed: countSnoozed(readJson(storage, RECORDS_KEY), settings.watchList, now),
       }),
       today,
-      options: { ...settings, canNotify: !!platform.notify, canReadMoney: keyCapabilities().money },
+      options: { ...settings, canNotify: !!platform.notify, canReadMoney: keyCapabilities().money, canReadTravel: keyCapabilities().travel },
       key: keyView(),
       watch: { items, watchList: settings.watchList, snapshot: st.snapshot || null, bought: today.bought, market: marketValues(settings) },
       popup,
@@ -355,7 +368,7 @@ export function createApp(deps) {
     },
     setOption(name, value) {
       if (name === 'intervalSec') S.set('intervalSec', clampInterval(Number(value)));
-      else if (['paused', 'sound', 'notify', 'alertOnLoad', 'useWallet', 'showMarket'].includes(name)) S.set(name, !!value);
+      else if (['paused', 'sound', 'notify', 'alertOnLoad', 'useWallet', 'showMarket', 'landingHeadsUp'].includes(name)) S.set(name, !!value);
       refresh();
     },
     async saveKey(input) {

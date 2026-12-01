@@ -109,16 +109,18 @@ export function snapshotItems(parsed) {
 // opts = {
 //   lock, shared, api,                 // createLeaderLock, createSharedState, createApiClient
 //   clock: { now, setInterval, clearInterval },
-//   getSettings: () => ({ intervalSec, paused, watchList, showMarket }),
+//   getSettings: () => ({ intervalSec, paused, watchList, showMarket, landingHeadsUp }),
 //   hasKey: () => boolean,
-//   onResult(parsed, fetchedAt),       // leader only, after a successful check
+//   onResult(parsed, fetchedAt, opts), // leader only, after a successful check; opts =
+//                                      // { preLanding: { arrivalAt } } for the landing heads-up
 //   onStatus(status),                  // every tick, every tab
 //   purchases,                         // optional createPurchaseTracker: the leader reads the
 //                                      // purchase log when it is due, while checking is active
 //   travel,                            // optional createTravelTracker: before each shop check the
 //                                      // leader reads the user's status; when it isn't "Okay",
 //                                      // no shop checks or log reads until the pause ends
-//   onAway(away),                      // leader only, when a status read starts a pause
+//   onAway(away),                      // leader only, when a status read starts a pause (not on
+//                                      // the landing heads-up check)
 //   keyInfo,                           // optional { isDue(now), read() }: the leader reads the
 //                                      // key's access level when due, before the shop check;
 //                                      // never while idle, stopped or away
@@ -209,15 +211,36 @@ export function createPoller(opts) {
   async function check(settings) {
     inFlight = true;
     try {
+      let preLanding = null;
+      let resumeAt = null;
       if (travel && travel.canRead()) {
         shared.update({ calls: recordCall(shared.get().calls, clock.now()) });
+        const planned = travel.away(); // the pause planned by the previous read
         const r = await travel.read();
         const away = travel.away();
         if (r === 'away' && away) {
-          // Not "Okay": no shop check now; the next one waits for the end of the pause.
-          shared.update({ status: 'away', nextCheckAt: away.resumeAt });
-          await onAway(away);
-          return 'away';
+          // Flying home with the exact landing time: one stock check 60 s before landing (option
+          // landingHeadsUp, once per flight), so an item in stock alerts as you land. At that
+          // read the new plan has no preLandingAt any more (it is not in the future): the one
+          // planned for the same flight by the previous read counts.
+          const headsUpAt = isNum(away.preLandingAt)
+            ? away.preLandingAt
+            : planned && isNum(planned.preLandingAt) && isNum(away.arrivalAt) && planned.arrivalAt === away.arrivalAt
+              ? planned.preLandingAt
+              : null;
+          const headsUpDue = settings.landingHeadsUp !== false && headsUpAt !== null &&
+            travel.get().preLandingDoneFor !== away.arrivalAt;
+          if (!headsUpDue || clock.now() < headsUpAt) {
+            // Not "Okay": no shop check now; the next one waits for the end of the pause (or
+            // for the heads-up check).
+            shared.update({ status: 'away', nextCheckAt: headsUpDue ? headsUpAt : away.resumeAt });
+            await onAway(away);
+            return 'away';
+          }
+          // The heads-up check: no onAway here (it would clear the alert this check may show).
+          travel.markPreLanding(away.arrivalAt);
+          preLanding = { arrivalAt: away.arrivalAt };
+          resumeAt = away.resumeAt;
         }
       }
       const start = clock.now();
@@ -244,8 +267,17 @@ export function createPoller(opts) {
       } else {
         patch.lastError = { at: t, code: result.error.code, kind: result.error.kind || null, message: plan.status };
       }
+      if (preLanding && !plan.stopped) {
+        // Still in the air: whatever the result, the next read is 3 s after landing.
+        patch.nextCheckAt = resumeAt;
+        patch.status = 'away';
+      }
       shared.update(patch);
-      if (result.ok) await onResult(result.parsed, t);
+      if (result.ok) {
+        if (preLanding) await onResult(result.parsed, t, { preLanding });
+        else await onResult(result.parsed, t);
+      }
+      if (preLanding) return result.ok ? 'preLanding' : plan.stopped ? 'stopped' : 'failed';
       return result.ok ? 'checked' : plan.stopped ? 'stopped' : 'failed';
     } finally {
       inFlight = false;

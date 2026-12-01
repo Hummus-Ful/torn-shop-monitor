@@ -28,6 +28,8 @@ function makeBrowser() {
     status: { description: 'Okay', details: null, state: 'Okay', color: 'green', until: null },
     statusReply: null, // set to override the next status responses
     wallet: null, // money.wallet in combined status answers; null = no money part
+    // The travel part of combined status answers (Torn's raw shape). Default: never flown.
+    travel: { destination: 'Torn', method: null, departed_at: null, arrival_at: null, time_left: 0 },
     keyLevel: 'Full Access', // what the fake API lets the key read in the combined status call
     keyInfoCalls: [], // key info calls are kept apart too
     access: keyInfoResponse('Full Access'),
@@ -45,13 +47,15 @@ function makeBrowser() {
       if (world.statusReply) return world.statusReply();
       const selections = (new URL(url).searchParams.get('selections') || '').split(',');
       const canMoney = ['Limited Access', 'Full Access'].includes(world.keyLevel);
-      if (selections.includes('money') && !canMoney) {
+      const canTravel = world.keyLevel !== 'Public Only';
+      if ((selections.includes('money') && !canMoney) || (selections.includes('travel') && !canTravel)) {
         return { status: 200, text: JSON.stringify({ error: { code: 16, error: 'Access level of this key is not high enough' } }) };
       }
       const body = { profile: { id: 1, name: 'Tester', level: 1, gender: 'Enby', status: world.status } };
       if (selections.includes('money') && world.wallet !== null) {
         body.money = { points: 5, wallet: world.wallet, company: 0, vault: 777, cayman_bank: 0, city_bank: null, faction: null, daily_networth: 1 };
       }
+      if (selections.includes('travel') && world.travel) body.travel = world.travel;
       return { status: 200, text: JSON.stringify(body) };
     }
     if (url.includes('/v2/user/basic')) {
@@ -327,8 +331,8 @@ describe('travel and status', () => {
     assert.equal(w.statusCalls.length, 3);
     assert.equal(w.calls.length, 3);
     for (const c of w.statusCalls) {
-      // Full key with the wallet option on (the default): status and wallet in one call.
-      assert.equal(c.url, 'https://api.torn.com/v2/user?selections=basic,money');
+      // Full key with the wallet option on (the default): status, wallet and travel in one call.
+      assert.equal(c.url, 'https://api.torn.com/v2/user?selections=basic,money,travel');
       assert.deepEqual(c.headers, { Authorization: 'ApiKey ' + FAKE_KEY });
     }
     assert.ok(!w.localStorage.dump().includes('Tester'), 'only the status is stored, not the name');
@@ -484,7 +488,7 @@ describe('travel and status', () => {
     a.app.actions.resume();
     await w.clock.advance(30000);
     assert.equal(w.statusCalls.length, 3);
-    assert.equal(w.statusCalls[2].url, 'https://api.torn.com/v2/user?selections=basic,money', 'Resume tries the wallet again');
+    assert.equal(w.statusCalls[2].url, 'https://api.torn.com/v2/user?selections=basic,money,travel', 'Resume tries the extras again');
     assert.ok(!a.ui.last().status.rows.some((r) => r[0] === 'Travel check'));
   });
 });
@@ -1251,7 +1255,7 @@ describe('wallet in the alert', () => {
     const a = openTab(w, 'A');
     await a.app.start();
     assert.equal(w.statusCalls.length, 1);
-    assert.equal(w.statusCalls[0].url, 'https://api.torn.com/v2/user?selections=basic,money');
+    assert.equal(w.statusCalls[0].url, 'https://api.torn.com/v2/user?selections=basic,money,travel');
     assert.equal(a.ui.sounds, 1);
     const popup = a.ui.last().popup;
     assert.equal(popup.wallet, 1000);
@@ -1276,8 +1280,8 @@ describe('wallet in the alert', () => {
     const off = await run(false);
     assert.equal(on.calls, off.calls);
     assert.equal(on.w.statusCalls.length, off.w.statusCalls.length);
-    assert.ok(off.w.statusCalls.every((c) => c.url === 'https://api.torn.com/v2/user/basic'), 'option off: basic only');
-    assert.ok(on.w.statusCalls.every((c) => c.url.endsWith('selections=basic,money')));
+    assert.ok(off.w.statusCalls.every((c) => c.url === 'https://api.torn.com/v2/user?selections=basic,travel'), 'option off: no money');
+    assert.ok(on.w.statusCalls.every((c) => c.url.endsWith('selections=basic,money,travel')));
   });
 
   test('Public key: /v2/user/basic, no money asked for, popup as before', async () => {
@@ -1304,7 +1308,7 @@ describe('wallet in the alert', () => {
     const a = openTab(w, 'A');
     await a.app.start();
     assert.deepEqual(w.statusCalls.map((c) => c.url), [
-      'https://api.torn.com/v2/user?selections=basic,money',
+      'https://api.torn.com/v2/user?selections=basic,money,travel',
       'https://api.torn.com/v2/user/basic',
     ]);
     assert.equal(a.ui.last().popup.wallet, null);
@@ -1327,7 +1331,7 @@ describe('wallet in the alert', () => {
     const a = openTab(w, 'A');
     a.app.actions.setOption('useWallet', false);
     await a.app.start();
-    assert.equal(w.statusCalls[0].url, 'https://api.torn.com/v2/user/basic');
+    assert.equal(w.statusCalls[0].url, 'https://api.torn.com/v2/user?selections=basic,travel');
     assert.equal(a.ui.last().popup.wallet, null);
     assert.equal(a.ui.last().options.useWallet, false);
   });
@@ -1402,5 +1406,131 @@ describe('market value', () => {
     assert.equal(a.ui.last().popup.rows[0].marketText, '');
     assert.equal(a.ui.last().watch.market, null);
     assert.equal(glueRow(a).marketText, '');
+  });
+});
+
+describe('travel arrival', () => {
+  const MIN = 60000;
+  const OKAY = { description: 'Okay', details: null, state: 'Okay', color: 'green', until: null };
+  // The live shape (2026-12-01): status.until empty while flying; the landing time only in travel.
+  const flyingHome = { description: 'Traveling from China to Torn', details: '', state: 'Traveling', color: 'blue', until: null, plane_image_type: 'light_aircraft' };
+  const flightHome = (w, minutes) => {
+    const arrival = Math.floor((w.clock.now() + minutes * MIN) / 1000);
+    return { destination: 'Torn', method: 'Airstrip', departed_at: arrival - 9540, arrival_at: arrival, time_left: minutes * 60 };
+  };
+  const callsRow = (tab) => tab.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1];
+
+  test('Glue in stock on the way home: heads-up popup 60 s before landing, no second alert after', async () => {
+    const w = makeBrowser();
+    w.status = flyingHome;
+    w.travel = flightHome(w, 10);
+    const T = w.travel.arrival_at * 1000;
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(w.statusCalls[0].url, 'https://api.torn.com/v2/user?selections=basic,money,travel');
+    assert.equal(w.calls.length, 0);
+    assert.match(a.ui.last().status.rows.find((r) => r[0] === 'Your status')[1], /^Traveling to Torn, lands \d\d:\d\d TCT \(in 10 min\)$/);
+
+    await w.clock.advance(T - MIN - w.clock.now() - 1000);
+    assert.equal(w.statusCalls.length, 1, 'no calls during the flight');
+    assert.equal(a.ui.sounds, 0);
+    await w.clock.advance(5000);
+    assert.equal(w.statusCalls.length, 2);
+    assert.equal(w.calls.length, 1, 'one stock check before landing');
+    assert.equal(w.logCalls.length, 0, 'no log read: nothing can be bought in the air');
+    assert.equal(callsRow(a), '2');
+    assert.equal(a.ui.sounds, 1);
+    const popup = a.ui.last().popup;
+    assert.equal(popup.rows.length, 1);
+    assert.equal(popup.header, '(!) In stock: you land in Torn in 1 min');
+    assert.equal(JSON.parse(w.localStorage.getItem(ALERT_KEY)).preLandingAt, T);
+
+    w.status = OKAY; // landed
+    await w.clock.advance(T + 3000 - w.clock.now() + 5000);
+    assert.equal(w.statusCalls.length, 3, 'read again 3 s after landing');
+    assert.equal(w.calls.length, 2);
+    assert.equal(a.ui.sounds, 1, 'no second alert for the same item');
+    assert.equal(a.ui.last().popup.rows.length, 1, 'the popup stays');
+    assert.equal(a.ui.last().popup.header, '(!) In stock');
+    assert.equal(a.ui.last().status.away, false);
+  });
+
+  test('option off: no stock call before landing; checking resumes 3 s after landing', async () => {
+    const w = makeBrowser();
+    w.gm.set('landingHeadsUp', false);
+    w.status = flyingHome;
+    w.travel = flightHome(w, 10);
+    const T = w.travel.arrival_at * 1000;
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    await w.clock.advance(T - w.clock.now());
+    assert.equal(w.calls.length, 0);
+    assert.equal(w.statusCalls.length, 1);
+    w.status = OKAY;
+    await w.clock.advance(5000);
+    assert.equal(w.statusCalls.length, 2);
+    assert.equal(w.calls.length, 1);
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(a.ui.last().popup.header, '(!) In stock');
+  });
+
+  test('flying out: no calls until landing abroad', async () => {
+    const w = makeBrowser();
+    w.status = { description: 'Traveling to Mexico', details: '', state: 'Traveling', color: 'blue', until: null };
+    const arrival = Math.floor((w.clock.now() + 20 * MIN) / 1000);
+    w.travel = { destination: 'Mexico', method: 'Standard', departed_at: arrival - 1560, arrival_at: arrival, time_left: 1200 };
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.match(a.ui.last().status.rows.find((r) => r[0] === 'Your status')[1], /^Traveling to Mexico, lands /);
+    await w.clock.advance(20 * MIN);
+    assert.equal(w.statusCalls.length, 1);
+    w.status = { description: 'In Mexico', details: null, state: 'Abroad', color: 'blue', until: 0 };
+    await w.clock.advance(5000);
+    assert.equal(w.statusCalls.length, 2);
+    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'Your status')[1], 'Abroad in Mexico');
+    assert.equal(w.calls.length, 0);
+  });
+
+  test('Public key: /v2/user/basic, a flight is re-read every 5 minutes, as before', async () => {
+    const w = makeBrowser();
+    w.access = keyInfoResponse('Public Only');
+    w.keyLevel = 'Public Only';
+    w.status = flyingHome;
+    w.travel = flightHome(w, 12);
+    const a = openTab(w, 'A');
+    await a.app.start();
+    await w.clock.advance(10 * MIN);
+    assert.equal(w.statusCalls.length, 3);
+    for (const c of w.statusCalls) assert.equal(c.url, 'https://api.torn.com/v2/user/basic');
+    assert.equal(w.calls.length, 0);
+    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'Your status')[1], 'Traveling');
+    assert.equal(a.ui.last().options.canReadTravel, false);
+  });
+
+  test('a key that can\'t read travel (code 16 on basic,travel): one retry, then basic only', async () => {
+    const w = makeBrowser();
+    w.keyLevel = 'Public Only'; // the stored key info still says Full Access
+    w.gm.set('useWallet', false);
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.deepEqual(w.statusCalls.map((c) => c.url), [
+      'https://api.torn.com/v2/user?selections=basic,travel',
+      'https://api.torn.com/v2/user/basic',
+    ]);
+    await w.clock.advance(MIN);
+    assert.ok(w.statusCalls.slice(2).every((c) => c.url === 'https://api.torn.com/v2/user/basic'));
+    assert.equal(w.calls.length, 3, 'stock checks go on');
+  });
+
+  test('landingHeadsUp is an option, on by default', () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    a.app.refresh();
+    assert.equal(a.ui.last().options.landingHeadsUp, true);
+    a.app.actions.setOption('landingHeadsUp', false);
+    assert.equal(a.ui.last().options.landingHeadsUp, false);
+    assert.equal(w.gm.get('landingHeadsUp'), false);
   });
 });

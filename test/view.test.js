@@ -560,3 +560,50 @@ describe('market value', () => {
     assert.ok(STYLES.includes('.tssm-loss { color: var(--tssm-warn); }'));
   });
 });
+
+describe('travel arrival in the panel and popup', () => {
+  const NOW = Date.UTC(2026, 11, 1, 13, 1, 0);
+  const status = (away) => buildStatus({ state: { status: 'away', nextCheckAt: away.resumeAt }, now: NOW, leader: true, travel: { away } });
+  const yours = (s) => s.rows.find((r) => r[0] === 'Your status')[1];
+
+  test('Your status: flying home or out with the landing time in TCT; abroad; hospital as before', () => {
+    const home = { state: 'Traveling', description: 'Traveling from China to Torn', until: NOW + 4 * 60000, resumeAt: NOW + 4 * 60000 + 3000,
+      destination: 'Torn', arrivalAt: Date.UTC(2026, 11, 1, 13, 5, 0), preLandingAt: NOW + 3 * 60000 };
+    const s = status(home);
+    assert.equal(yours(s), 'Traveling to Torn, lands 13:05 TCT (in 4 min)');
+    assert.equal(s.pill.title, 'Traveling to Torn, lands 13:05 TCT (in 4 min)');
+    assert.equal(s.rows[0][1], 'Not checking: Traveling from China to Torn (shops need status Okay)', 'Torn\'s own description');
+    assert.equal(yours(status({ ...home, destination: 'Mexico' })), 'Traveling to Mexico, lands 13:05 TCT (in 4 min)');
+    assert.equal(yours(status({ state: 'Abroad', description: 'In Mexico', until: null, resumeAt: NOW + 300000, destination: 'Mexico', arrivalAt: null, preLandingAt: null })), 'Abroad in Mexico');
+    assert.equal(yours(status({ state: 'Hospital', description: 'In hospital', until: NOW + 120000, resumeAt: NOW + 300000 })), 'Hospital, ends in 2 min');
+    assert.equal(yours(status({ state: 'Traveling', description: 'Traveling to Torn', until: null, resumeAt: NOW + 300000 })), 'Traveling', 'no travel data (Public key)');
+  });
+
+  test('the destination is escaped', () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    const s = status({ state: 'Traveling', description: evil, until: null, resumeAt: NOW + 60000, destination: evil, arrivalAt: NOW + 60000, preLandingAt: null });
+    for (const html of [renderStatus(s), renderStatusPill(s)]) assert.ok(!html.includes('<img'), html);
+  });
+
+  test('popup header: says when you land until you have landed', () => {
+    const items = [{ itemId: 1318, name: 'Glue', shopId: 113, shopName: 'Print Store', price: 15 }];
+    const snapshot = { fetchedAt: NOW, items: { '113:1318': { stock: 640, price: 15 } } };
+    const alert = { id: 'x', at: NOW, keys: ['113:1318'], preLandingAt: NOW + 60000 };
+    const before = buildAlertRows({ alert, items, snapshot, now: NOW });
+    assert.equal(before.header, '(!) In stock: you land in Torn in 1 min');
+    assert.ok(renderPopup(before).includes('<strong>(!) In stock: you land in Torn in 1 min</strong>'));
+    assert.equal(buildAlertRows({ alert, items, snapshot, now: NOW + 61000 }).header, '(!) In stock');
+    const plain = buildAlertRows({ alert: { ...alert, preLandingAt: undefined }, items, snapshot, now: NOW });
+    assert.equal(plain.header, '(!) In stock');
+    assert.ok(renderPopup(plain).includes('<strong>(!) In stock</strong>'));
+  });
+
+  test('heads-up option: on, off, and disabled with a note when the key can\'t read travel', () => {
+    const label = 'Check the shops 1 minute before you land in Torn (one extra call per flight)';
+    assert.ok(renderOptions({ intervalSec: 30, landingHeadsUp: true }).includes('data-name="landingHeadsUp" checked>' + label));
+    assert.ok(!renderOptions({ intervalSec: 30, landingHeadsUp: false }).includes('data-name="landingHeadsUp" checked'));
+    const blocked = renderOptions({ intervalSec: 30, landingHeadsUp: true, canReadTravel: false });
+    assert.ok(blocked.includes('data-name="landingHeadsUp" checked disabled>'));
+    assert.ok(blocked.includes('Needs a Minimal key or better'));
+  });
+});
