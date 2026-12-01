@@ -11,6 +11,7 @@ node_modules/
 
 # Local notes and local tool settings
 local/
+plans/
 *.local.md
 .claude/settings.local.json
 
