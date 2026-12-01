@@ -5,7 +5,7 @@ import { createApp, readSettings, isExcludedPage, boot, countSnoozed, RECORDS_KE
 import { createPlatform } from '../src/platform.js';
 import { createApiClient } from '../src/api.js';
 import { LOCK_KEY } from '../src/leader.js';
-import { FakeStorage, FakeClock, loadFixture, withStock, shopBuy, FAKE_KEY, FAKE_KEY_2 } from './support/helpers.js';
+import { FakeStorage, FakeClock, loadFixture, withStock, shopBuy, keyInfoResponse, FAKE_KEY, FAKE_KEY_2 } from './support/helpers.js';
 
 const GLUE = '113:1318';
 const quietLog = { info() {}, warn() {}, error() {} };
@@ -26,6 +26,9 @@ function makeBrowser() {
     statusCalls: [], // status (travel) calls are kept apart too
     status: { description: 'Okay', details: null, state: 'Okay', color: 'green', until: null },
     statusReply: null, // set to override the next status responses
+    keyInfoCalls: [], // key info calls are kept apart too
+    access: keyInfoResponse('Full Access'),
+    keyInfoReply: null, // set to override the next key info responses
   };
   world.gm.set('apiKey', FAKE_KEY);
   world.gm.set('watchList', [{ itemId: 1318, shopId: 113, enabled: true, minStock: 1 }]);
@@ -39,6 +42,11 @@ function makeBrowser() {
       world.logCalls.push({ at: world.clock.now(), url, headers });
       if (world.logReply) return world.logReply();
       return { status: 200, text: JSON.stringify({ log: world.buys, _metadata: { links: { prev: null, next: null } } }) };
+    }
+    if (url.includes('/v2/key/info')) {
+      world.keyInfoCalls.push({ at: world.clock.now(), url, headers });
+      if (world.keyInfoReply) return world.keyInfoReply();
+      return { status: 200, text: JSON.stringify(world.access) };
     }
     world.calls.push({ at: world.clock.now(), url, headers });
     if (world.reply) return world.reply();
@@ -687,14 +695,15 @@ describe('API key', () => {
 
   test('rejected key: not saved, one call only; cooldown blocks a quick retry', async () => {
     const w = makeBrowser();
-    w.reply = rejected;
+    w.keyInfoReply = rejected;
     const { app, ui } = openTab(w, 'A');
     assert.equal((await app.actions.saveKey(FAKE_KEY_2)).reason, 'rejected');
-    assert.equal(w.calls.length, 1);
+    assert.equal(w.keyInfoCalls.length, 1);
+    assert.equal(w.calls.length, 0);
     assert.equal(w.gm.get('apiKey'), FAKE_KEY);
     assert.equal(ui.last().key.message, 'Torn rejected this key. It was not saved.');
     assert.equal((await app.actions.saveKey(FAKE_KEY_2)).reason, 'cooldown');
-    assert.equal(w.calls.length, 1);
+    assert.equal(w.keyInfoCalls.length, 1);
   });
 
   test('good key: saved, stop cleared, checking resumes', async () => {
@@ -709,8 +718,9 @@ describe('API key', () => {
     assert.equal(w.gm.get('apiKey'), FAKE_KEY_2);
     assert.equal(ui.last().key.masked, 'Othe…');
     await w.clock.advance(5000);
-    assert.equal(w.calls.length, 3);
-    assert.equal(w.calls[2].headers.Authorization, 'ApiKey ' + FAKE_KEY_2);
+    assert.equal(w.calls.length, 2);
+    assert.equal(w.calls[1].headers.Authorization, 'ApiKey ' + FAKE_KEY_2);
+    assert.equal(w.keyInfoCalls.length, 2, 'the first tick and the key test: Save makes exactly one call');
     assert.equal(ui.last().status.stopped, false);
   });
 
@@ -768,7 +778,8 @@ describe('purchase tracking', () => {
       { shopName: 'Pharmacy', itemName: 'Empty Blood Bag', quantity: 40 },
       { shopName: 'Print Store', itemName: 'Glue', quantity: 20 },
     ]);
-    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1], '3', 'status, stock and log calls are counted');
+    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1], '4',
+      'status, stock and log calls are counted, plus the daily key info read');
 
     await w.clock.advance(119000);
     assert.equal(w.logCalls.length, 1);
@@ -942,6 +953,182 @@ describe('purchase tracking', () => {
     assert.equal(today.bought, 0);
     assert.deepEqual(today.buys, []);
     assert.ok(w.logCalls[w.logCalls.length - 1].url.includes('from=' + Date.UTC(2026, 10, 28) / 1000));
+  });
+});
+
+describe('key access level', () => {
+  const MIN = 60000;
+  const DAY = 24 * 60 * MIN;
+  const PUBLIC_REASON = 'Counted by hand: your key is Public Only; the activity log needs a Full Access key.';
+  const failed = (code) => () => ({ status: 200, text: JSON.stringify({ error: { code, error: 'Simulated ' + code } }) });
+
+  test('read once at the first leader tick, then once a day, with the key in the header only', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    const b = openTab(w, 'B');
+    await a.app.start();
+    await b.app.start();
+    assert.equal(w.keyInfoCalls.length, 1, 'only the leader reads it');
+    assert.equal(w.keyInfoCalls[0].url, 'https://api.torn.com/v2/key/info');
+    assert.deepEqual(w.keyInfoCalls[0].headers, { Authorization: 'ApiKey ' + FAKE_KEY });
+    await w.clock.advance(10 * MIN);
+    assert.equal(w.keyInfoCalls.length, 1);
+    await w.clock.advance(DAY - 10 * MIN);
+    assert.equal(w.keyInfoCalls.length, 2);
+    b.app.refresh();
+    assert.equal(b.ui.last().key.access, 'Full Access: stock alerts, travel pause and purchase counting');
+    assert.equal(b.ui.last().key.accessWarn, false);
+    assert.equal(b.ui.last().key.accessError, null);
+    assert.ok(!w.localStorage.dump().includes(FAKE_KEY));
+    assert.ok(!JSON.stringify([...w.gm.entries()].filter(([k]) => k !== 'apiKey')).includes(FAKE_KEY));
+    assert.ok(!JSON.stringify(w.gm.get('keyInfo')).includes('1234567'), 'the player ID is not stored');
+  });
+
+  test('before the first read: "not checked yet"', () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    a.app.refresh();
+    assert.equal(a.ui.last().key.access, 'not checked yet');
+    assert.equal(a.ui.last().key.accessWarn, false);
+    a.app.actions.removeKey();
+    assert.equal(a.ui.last().key.access, null, 'no key, no Access line');
+  });
+
+  test('Public key: no log call at all, counted by hand with the reason, alerts still fire', async () => {
+    const w = makeBrowser();
+    w.access = keyInfoResponse('Public Only');
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1], '3', 'a skipped log read is not counted');
+    await w.clock.advance(10 * MIN);
+    a.app.actions.retryLog();
+    await w.clock.advance(5000);
+    a.app.actions.resume();
+    await w.clock.advance(5 * MIN);
+    assert.equal(w.logCalls.length, 0);
+    const vm = a.ui.last();
+    assert.equal(vm.today.source, 'manual');
+    assert.equal(vm.today.sourceText, PUBLIC_REASON);
+    assert.equal(vm.today.lastError, null);
+    assert.equal(vm.key.access, 'Public Only: stock alerts and travel pause. Purchase counting needs a Full Access key');
+    assert.equal(vm.key.accessWarn, true);
+    assert.deepEqual(a.app.capabilities(), { known: true, log: false, status: true, money: false, travel: false, items: true, timestamp: true });
+  });
+
+  test('saving a Full key reads the log again; saving makes one key info call and no extra one', async () => {
+    const w = makeBrowser();
+    w.access = keyInfoResponse('Public Only');
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(a.ui.last().today.source, 'manual');
+    w.access = keyInfoResponse('Full Access');
+    await a.app.actions.saveKey(FAKE_KEY_2);
+    assert.equal(w.keyInfoCalls.length, 2);
+    await w.clock.advance(5000);
+    assert.equal(w.logCalls.length, 1);
+    assert.equal(w.logCalls[0].headers.Authorization, 'ApiKey ' + FAKE_KEY_2);
+    assert.equal(a.ui.last().today.source, 'log');
+    await w.clock.advance(MIN);
+    assert.equal(w.keyInfoCalls.length, 2);
+  });
+
+  test('saving a Public key over a Full one stops the log reads', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(w.logCalls.length, 1);
+    w.access = keyInfoResponse('Public Only');
+    await a.app.actions.saveKey(FAKE_KEY_2);
+    await w.clock.advance(10 * MIN);
+    assert.equal(w.logCalls.length, 1);
+    assert.equal(a.ui.last().today.sourceText, PUBLIC_REASON);
+  });
+
+  test('the key level raised on Torn: the daily read sees it and the log is read', async () => {
+    const w = makeBrowser();
+    w.access = keyInfoResponse('Public Only');
+    const a = openTab(w, 'A');
+    await a.app.start();
+    w.access = keyInfoResponse('Full Access');
+    await w.clock.advance(DAY - MIN);
+    assert.equal(w.logCalls.length, 0);
+    await w.clock.advance(2 * MIN);
+    assert.ok(w.logCalls.length >= 1);
+    assert.equal(a.ui.last().today.source, 'log');
+  });
+
+  test('a key changed outside the panel (Torn PDA): read at once, then the log is tried', async () => {
+    const w = makeBrowser();
+    w.access = keyInfoResponse('Public Only');
+    const a = openTab(w, 'A');
+    await a.app.start();
+    w.access = keyInfoResponse('Full Access');
+    w.gm.set('apiKey', FAKE_KEY_2);
+    await w.clock.advance(5000);
+    assert.equal(w.keyInfoCalls.length, 2);
+    assert.equal(w.logCalls.length, 1);
+    assert.equal(a.ui.last().today.source, 'log');
+  });
+
+  test('a failed read never stops stock checks, is retried after 5 min and is shown', async () => {
+    const w = makeBrowser();
+    w.keyInfoReply = () => {
+      throw new Error('offline');
+    };
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(w.calls.length, 1);
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(w.logCalls.length, 1, 'unknown: the log is tried');
+    assert.equal(a.ui.last().key.access, 'not checked yet');
+    assert.equal(a.ui.last().key.accessError, 'offline');
+    await w.clock.advance(5 * MIN - 5000);
+    assert.equal(w.keyInfoCalls.length, 1);
+    assert.equal(w.calls.length, 10);
+    w.keyInfoReply = null;
+    await w.clock.advance(5000);
+    assert.equal(w.keyInfoCalls.length, 2);
+    assert.equal(a.ui.last().key.accessError, null);
+  });
+
+  test('a refused key at the daily read is not asked again before the stock check stops', async () => {
+    const w = makeBrowser();
+    w.gm.set('intervalSec', 300);
+    const a = openTab(w, 'A');
+    await a.app.start();
+    await w.clock.advance(DAY - MIN);
+    w.keyInfoReply = failed(2);
+    w.reply = failed(2);
+    await w.clock.advance(20 * MIN);
+    assert.equal(w.keyInfoCalls.length, 2);
+    assert.equal(a.ui.last().status.stopped, true);
+  });
+
+  test('none while paused, stopped or away', async () => {
+    const w = makeBrowser();
+    w.gm.set('paused', true);
+    const a = openTab(w, 'A');
+    await a.app.start();
+    await w.clock.advance(10 * MIN);
+    assert.equal(w.keyInfoCalls.length, 0);
+
+    const w2 = makeBrowser();
+    w2.reply = failed(2);
+    const b = openTab(w2, 'A');
+    await b.app.start();
+    await w2.clock.advance(2 * DAY);
+    assert.equal(w2.keyInfoCalls.length, 1, 'only the first tick, before the key was refused');
+
+    const w3 = makeBrowser();
+    const c = openTab(w3, 'A');
+    await c.app.start();
+    w3.status = { description: 'In Mexico', details: null, state: 'Abroad', color: 'blue', until: 0 };
+    await w3.clock.advance(MIN);
+    await w3.clock.advance(2 * DAY);
+    assert.equal(w3.keyInfoCalls.length, 1);
   });
 });
 

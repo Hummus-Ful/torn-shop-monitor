@@ -130,6 +130,59 @@ function makeWorld(responder) {
 const okResponse = () => ({ status: 200, text: JSON.stringify(loadFixture()) });
 const errResponse = (code) => () => ({ status: 200, text: JSON.stringify({ error: { code, error: 'x' } }) });
 
+describe('poller with key info', () => {
+  // Due until it has been read once.
+  function fakeKeyInfo() {
+    const k = { reads: 0, isDue: () => k.reads === 0, read: async () => (k.reads++, 'read') };
+    return k;
+  }
+
+  test('read once when due, counted in the calls, followed by the check in the same tick', async () => {
+    const world = makeWorld(okResponse);
+    const keyInfo = fakeKeyInfo();
+    const a = makeTab('A', world, { keyInfo });
+    const b = makeTab('B', world, { keyInfo });
+    assert.equal(await a.poller.tick(), 'checked');
+    await b.poller.tick();
+    assert.equal(keyInfo.reads, 1);
+    assert.equal(a.statuses.at(-1).callsLastMinute, 2);
+    await a.poller.tick();
+    assert.equal(keyInfo.reads, 1);
+  });
+
+  test('not read while idle, stopped or away', async () => {
+    const cases = [
+      ['paused', (world) => (world.settings = { ...world.settings, paused: true }), {}],
+      ['stopped', (world) => createSharedState(world.storage).update({ stopped: { reason: 'x', keyProblem: true } }), {}],
+      ['away', () => {}, { travel: { away: () => ({ resumeAt: 0 }), canRead: () => false } }],
+    ];
+    for (const [name, arrange, extra] of cases) {
+      const world = makeWorld(okResponse);
+      const keyInfo = fakeKeyInfo();
+      arrange(world);
+      await makeTab('A', world, { keyInfo, ...extra }).poller.tick();
+      assert.equal(keyInfo.reads, 0, name);
+    }
+  });
+
+  test('a slow read is not started twice, holds back the log and lets stock checks run', async () => {
+    const world = makeWorld(okResponse);
+    let finish;
+    let reads = 0;
+    let logReads = 0;
+    const keyInfo = { isDue: () => true, read: () => (reads++, new Promise((r) => (finish = r))) };
+    const purchases = { isDue: () => true, read: async () => (logReads++, 'read') };
+    const a = makeTab('A', world, { keyInfo, purchases });
+    const first = a.poller.tick();
+    assert.equal(await a.poller.tick(), 'checked');
+    assert.equal(reads, 1);
+    assert.equal(logReads, 0);
+    finish('read');
+    await first;
+    assert.equal(logReads, 1);
+  });
+});
+
 describe('poller', () => {
   test('only the leader tab calls the API, once per 30 s', async () => {
     const world = makeWorld(okResponse);

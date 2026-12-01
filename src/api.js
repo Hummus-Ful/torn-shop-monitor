@@ -1,10 +1,11 @@
-// Torn API client for /v2/torn/cityshops, the purchase log (/v2/user/log?log=4200) and the
-// user's status (/v2/user/basic).
+// Torn API client for /v2/torn/cityshops, the purchase log (/v2/user/log?log=4200), the
+// user's status (/v2/user/basic) and the key's access level (/v2/key/info).
 // It gets its `request(url, headers)` function from the platform layer (or a fake in tests),
 // so it never touches the network by itself. The key goes only in the Authorization header.
 import { parseCityShops, isValidKeyFormat, createLogger } from './core.js';
 import { logUrl, parsePurchaseLog } from './purchases.js';
 import { STATUS_URL, parseUserStatus } from './travel.js';
+import { KEY_INFO_URL, parseKeyInfo } from './keyinfo.js';
 
 export const CITYSHOPS_URL = 'https://api.torn.com/v2/torn/cityshops';
 
@@ -76,19 +77,35 @@ export function createApiClient({ request, getKey, log }) {
     return { ok: true, status: parsed.status };
   }
 
-  // Checks a key before it is saved: format first (no call), then exactly one test call.
-  // Returns { ok: true } or { ok: false, reason: 'format' | 'rejected' | 'unusable' | 'error', error? }.
+  // What the key may read. Same result shapes, with `info` (see parseKeyInfo).
+  async function fetchKeyInfo() {
+    const key = getKey();
+    if (!key) return { ok: false, error: { code: 1, kind: 'no-key', message: 'No API key set' } };
+    const r = await getJson(KEY_INFO_URL, key);
+    if (!r.ok) return r;
+    const parsed = parseKeyInfo(r.json);
+    if (!parsed.ok) {
+      const kind = parsed.error.code === null ? 'invalid-response' : 'api';
+      logger.warn('Key info API error', parsed.error.code, parsed.error.message);
+      return { ok: false, error: { ...parsed.error, kind } };
+    }
+    return { ok: true, info: parsed.info };
+  }
+
+  // Checks a key before it is saved: format first (no call), then exactly one test call. Any
+  // valid key can read /v2/key/info, and every key level can read the shop stock.
+  // Returns { ok: true, info } or { ok: false, reason: 'format' | 'rejected' | 'unusable' | 'error', error? }.
   async function testKey(candidate) {
     if (!isValidKeyFormat(candidate)) return { ok: false, reason: 'format' };
-    const r = await getJson(CITYSHOPS_URL, candidate);
+    const r = await getJson(KEY_INFO_URL, candidate);
     if (!r.ok) return { ok: false, reason: 'error', error: r.error };
-    const parsed = parseCityShops(r.json);
-    if (parsed.ok) return { ok: true };
+    const parsed = parseKeyInfo(r.json);
+    if (parsed.ok) return { ok: true, info: parsed.info };
     const code = parsed.error.code;
     if (code === 1 || code === 2) return { ok: false, reason: 'rejected', error: parsed.error };
     if (code === 10 || code === 13 || code === 16 || code === 18) return { ok: false, reason: 'unusable', error: parsed.error };
     return { ok: false, reason: 'error', error: parsed.error };
   }
 
-  return { fetchCityShops, fetchPurchaseLog, fetchStatus, testKey };
+  return { fetchCityShops, fetchPurchaseLog, fetchStatus, fetchKeyInfo, testKey };
 }

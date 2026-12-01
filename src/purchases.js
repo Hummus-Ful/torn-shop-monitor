@@ -84,8 +84,10 @@ function readJson(storage, key) {
 //   mode 'manual': the log can't be used with this key (for example code 16, access level too low);
 //   no more reads until reset() (a new key saved, or Resume).
 //
-// deps = { storage, api (fetchPurchaseLog), clock, setBought(n, at), intervalMs? }
-export function createPurchaseTracker({ storage, api, clock, setBought, intervalMs = LOG_INTERVAL_MS }) {
+// deps = { storage, api (fetchPurchaseLog), clock, setBought(n, at), intervalMs?,
+//   logBlockedReason?: () => string | null - why this key can't read the log (known before any
+//   call, from the key's access level); null when it may be tried }
+export function createPurchaseTracker({ storage, api, clock, setBought, intervalMs = LOG_INTERVAL_MS, logBlockedReason }) {
   function get() {
     return readJson(storage, PURCHASES_KEY) || {};
   }
@@ -109,8 +111,15 @@ export function createPurchaseTracker({ storage, api, clock, setBought, interval
     return s.mode === 'log' && isNum(s.readAt) && now - s.readAt <= LOG_FRESH_MS && dayKey(s.readAt) === dayKey(now);
   }
 
-  // One log call. Returns 'read', 'failed' or 'manual'.
+  const blockedReason = () => (logBlockedReason ? logBlockedReason() : null);
+
+  // One log call, or none when the key is known not to allow it. Returns 'read', 'failed' or 'manual'.
   async function read() {
+    const blocked = blockedReason();
+    if (blocked) {
+      update({ mode: 'manual', reason: blocked, nextAt: null, failCount: 0, lastError: null });
+      return 'manual';
+    }
     let r;
     try {
       r = await api.fetchPurchaseLog(clock.now());
@@ -149,5 +158,5 @@ export function createPurchaseTracker({ storage, api, clock, setBought, interval
     update({ mode: s.mode === 'manual' ? null : s.mode || null, reason: null, nextAt: null, failCount: 0 });
   }
 
-  return { get, isDue, isFresh, canRead, read, reset };
+  return { get, isDue, isFresh, canRead, blockedReason, read, reset };
 }

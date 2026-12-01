@@ -390,13 +390,18 @@ export function renderOptions(o) {
 }
 
 export function renderKey(k) {
+  const access =
+    (k.access ? '<p class="' + (k.accessWarn ? 'tssm-warn' : 'tssm-muted') + '">Access: ' + esc(k.access) + '</p>' : '') +
+    (k.accessError ? '<p class="tssm-muted">Last access check failed: ' + esc(k.accessError) + '</p>' : '');
   if (!k.editable) {
     return '<p>API key: ' + (k.masked ? 'from Torn PDA (' + esc(k.masked) + ')' : 'not set') + '</p>' +
-      (k.warning ? '<p class="tssm-warn">' + esc(k.warning) + '. Set it in Torn PDA\u2019s settings.</p>' : '');
+      (k.warning ? '<p class="tssm-warn">' + esc(k.warning) + '. Set it in Torn PDA\u2019s settings.</p>' : '') +
+      access;
   }
   return (
     '<p>Saved key: ' + (k.masked ? esc(k.masked) : 'none') + '</p>' +
     (k.warning ? '<p class="tssm-warn">' + esc(k.warning) + '</p>' : '') +
+    access +
     '<div class="tssm-row"><input type="password" class="tssm-key-input" autocomplete="off" spellcheck="false" maxlength="16" placeholder="16-character key" aria-label="API key">' +
     btn('key-save', 'Save') + (k.masked ? btn('key-remove', 'Remove') : '') + '</div>' +
     (k.message ? '<p class="' + (k.messageOk ? 'tssm-ok' : 'tssm-warn') + '">' + esc(k.message) + '</p>' : '') +

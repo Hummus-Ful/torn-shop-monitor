@@ -12,6 +12,8 @@
 // hospital, jail, ...), checks and log reads pause, and an open alert goes back to "held".
 // Once today's count reaches 100 (from the log or set by hand), checks and log reads pause
 // until 00:00 TCT, or until the count is set below 100 by hand.
+// The leader also reads the key's access level (once per key, then daily), so the log is never
+// read with a key that can't read it, and the API key section says what the key can do.
 import {
   decideAlerts, snoozeRecord, dismissRecord, keepUserHolds, mergeCatalog, currentCount, dayKey, clampInterval,
   isValidKeyFormat, maskKey, maskSecrets, createLogger, itemKey, DAILY_LIMIT, DEFAULT_INTERVAL_SEC,
@@ -22,6 +24,7 @@ import { createApiClient } from './api.js';
 import { createLeaderLock, createSharedState, createPoller, LOCK_STALE_MS } from './leader.js';
 import { createPurchaseTracker } from './purchases.js';
 import { createTravelTracker } from './travel.js';
+import { createKeyInfoTracker, capabilities, describeAccess } from './keyinfo.js';
 import { buildStatus, buildToday, buildAlertRows, updateWatchList, parseBoughtInput, formatNumber } from './view.js';
 import { createUi } from './ui.js';
 
@@ -116,10 +119,31 @@ export function createApp(deps) {
     S.set('bought', { day: dayKey(at), bought: v });
   }
 
+  // Needs an API client that can read the key info; without one, every call is simply tried.
+  const keyInfo = typeof api.fetchKeyInfo === 'function'
+    ? createKeyInfoTracker({ settings: S, api, clock, getKey: () => platform.key.get() })
+    : null;
+  const keyCapabilities = () => (keyInfo ? keyInfo.capabilities() : capabilities(null));
+  const logBlockedReason = () => (keyCapabilities().log
+    ? null
+    : 'your key is ' + keyInfo.get().type + '; the activity log needs a Full Access key');
+
   // Needs an API client that can read the log (the dev preview's fake one may not).
   const purchases = typeof api.fetchPurchaseLog === 'function'
-    ? createPurchaseTracker({ storage, api, clock, setBought })
+    ? createPurchaseTracker({ storage, api, clock, setBought, logBlockedReason })
     : null;
+
+  // The leader's key info read. When the log becomes allowed (the key's level was raised, or
+  // the key changed outside the panel, as in Torn PDA), counting tries the log again.
+  const leaderKeyInfo = keyInfo && {
+    isDue: keyInfo.isDue,
+    async read() {
+      const couldRead = capabilities(keyInfo.last()).log;
+      const r = await keyInfo.read();
+      if (!couldRead && keyCapabilities().log && purchases) purchases.reset();
+      return r;
+    },
+  };
 
   // Needs an API client that can read the status; without one, checking never pauses.
   const travel = typeof api.fetchStatus === 'function'
@@ -206,7 +230,11 @@ export function createApp(deps) {
   // ---- Every tab --------------------------------------------------------------
   function keyView() {
     const k = platform.key.get();
+    const error = keyInfo && keyInfo.lastError();
     return {
+      access: keyInfo && k ? describeAccess(keyInfo.get()) : null,
+      accessWarn: !keyCapabilities().log,
+      accessError: error ? maskSecrets(error.message, k) : null,
       editable: platform.key.editable,
       masked: k ? maskKey(k) : '',
       warning: platform.key.warning,
@@ -312,6 +340,8 @@ export function createApp(deps) {
       const r = await api.testKey(k);
       if (r.ok) {
         platform.key.set(k);
+        // The test call already answered what the key can do: no second call.
+        if (keyInfo && r.info) keyInfo.remember(r.info, k, clock.now());
         poller.resume();
         if (purchases) purchases.reset();
         if (travel) travel.reset();
@@ -333,6 +363,7 @@ export function createApp(deps) {
     },
     resume() {
       poller.resume();
+      if (keyInfo) keyInfo.reset();
       if (purchases) purchases.reset();
       if (travel) travel.reset();
       refresh();
@@ -353,6 +384,7 @@ export function createApp(deps) {
     purchases,
     travel,
     onAway,
+    keyInfo: leaderKeyInfo,
     // The stored count is per TCT day, so this turns false by itself at 00:00 TCT.
     limitReached: () => boughtToday() === DAILY_LIMIT,
     onStatus: (s) => {
@@ -375,6 +407,8 @@ export function createApp(deps) {
     refresh,
     lock,
     poller,
+    keyInfo, // the key info tracker, or null
+    capabilities: keyCapabilities, // what the current key can read (see keyinfo.js)
     start: () => {
       running = true;
       return poller.start();
