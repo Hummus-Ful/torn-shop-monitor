@@ -1,8 +1,9 @@
 // Pure view logic: what the panel and popup show, as data and as HTML strings.
 // No DOM here, so all of it is tested in Node. src/ui.js puts these strings on the page.
 // Every value that comes from the API, the catalog or storage goes through esc().
-import { computeAmounts, currentCount, dayKey, formatDuration, isStale, itemKey, msUntilReset, DAILY_LIMIT, MIN_INTERVAL_SEC, MAX_INTERVAL_SEC } from './core.js';
+import { computeAmounts, currentCount, dayKey, formatDuration, isStale, itemKey, msUntilReset, DAILY_LIMIT, MIN_INTERVAL_SEC, MAX_INTERVAL_SEC, formatNumber as coreFormatNumber, formatMoney as coreFormatMoney } from './core.js';
 import { shopLink } from './catalog.js';
+import { marketFigures, formatMarket, formatMarketShort } from './market.js';
 
 export const MOBILE_MAX_WIDTH = 600;
 
@@ -18,15 +19,9 @@ export function esc(value) {
     .replace(/'/g, '&#39;');
 }
 
-export function formatNumber(n) {
-  if (typeof n !== 'number' || !Number.isFinite(n)) return '?';
-  const s = String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return (n < 0 ? '-' : '') + s;
-}
-
-export function formatMoney(n) {
-  return typeof n === 'number' && Number.isFinite(n) ? '$' + formatNumber(n) : '?';
-}
+// Live in core.js (market.js needs them too); re-exported here so existing imports keep working.
+export const formatNumber = coreFormatNumber;
+export const formatMoney = coreFormatMoney;
 
 function span(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -95,6 +90,21 @@ function matches(queryTokens, item) {
   return queryTokens.every((t) => hay.includes(t));
 }
 
+function marketValue(market, itemId) {
+  const v = market && typeof market === 'object' ? market[itemId] : null;
+  return v && typeof v === 'object' ? v : null;
+}
+
+// { marketText, marketLoss } for a watch list row: 'Market $4,950 \u00b7 +$2,450 each (x2.0)',
+// 'Not tradable', or '' (option off or no value yet).
+function marketRow(market, itemId, price) {
+  const v = marketValue(market, itemId);
+  if (!v) return { marketText: '', marketLoss: false };
+  if (v.tradable === false) return { marketText: 'Not tradable', marketLoss: false };
+  const fig = marketFigures(price, v.market);
+  return { marketText: formatMarket(fig), marketLoss: !!fig && fig.diff < 0 };
+}
+
 // Status of one item for the panel.
 //   snapshot: { fetchedAt, items: { key: {stock, price} } } or null
 export function itemStatus(snapshot, entry, key, bought) {
@@ -110,24 +120,28 @@ export function itemStatus(snapshot, entry, key, bought) {
 
 // Builds the watch list picker: a "Watching" group first, then every shop.
 //   items: merged catalog [{itemId, name, shopId, shopName, price}]
-export function buildWatchGroups({ items, watchList, snapshot, query, bought = 0 }) {
+//   market: { [itemId]: { market, tradable } } from the market tracker, or null (option off)
+export function buildWatchGroups({ items, watchList, snapshot, query, bought = 0, market = null }) {
   const q = searchTokens(query);
   const byKey = new Map(items.map((i) => [itemKey(i.shopId, i.itemId), i]));
   const row = (key, base) => {
     const entry = findEntry(watchList, key);
     const s = snapshot && snapshot.items ? snapshot.items[key] : null;
+    const price = s && typeof s.price === 'number' ? s.price : base.price;
     return {
       key,
       itemId: base.itemId,
       shopId: base.shopId,
       name: base.name,
       shopName: base.shopName,
-      price: s && typeof s.price === 'number' ? s.price : base.price,
+      price,
       stock: s ? s.stock : null,
       watched: !!entry,
       enabled: !!entry && entry.enabled !== false,
       minStock: entry ? Math.max(1, entry.minStock || 1) : 1,
       status: itemStatus(snapshot, entry, key, bought),
+      // Only watched items have market values: the others never get one.
+      ...(entry ? marketRow(market, base.itemId, price) : { marketText: '', marketLoss: false }),
     };
   };
 
@@ -170,7 +184,8 @@ export function freshWallet(wallet, now) {
 
 // alert: { id, at, keys } from shared state, or null
 // wallet: { amount, at } from the status call, or null (unknown); used only when fresh.
-export function buildAlertRows({ alert, items, snapshot, bought = 0, now, wallet = null }) {
+// market: { [itemId]: { market, tradable } } from the market tracker, or null (option off).
+export function buildAlertRows({ alert, items, snapshot, bought = 0, now, wallet = null, market = null }) {
   const keys = alert && Array.isArray(alert.keys) ? alert.keys : [];
   const cash = freshWallet(wallet, now);
   const byKey = new Map(items.map((i) => [itemKey(i.shopId, i.itemId), i]));
@@ -184,6 +199,8 @@ export function buildAlertRows({ alert, items, snapshot, bought = 0, now, wallet
     const stock = s ? s.stock : 0;
     const price = s && typeof s.price === 'number' ? s.price : base.price;
     const amounts = computeAmounts({ stock, price, bought, wallet: cash });
+    const mv = marketValue(market, itemId);
+    const fig = mv && mv.tradable !== false ? marketFigures(price, mv.market) : null;
     rows.push({
       key,
       name: base.name,
@@ -197,6 +214,8 @@ export function buildAlertRows({ alert, items, snapshot, bought = 0, now, wallet
       affordable: amounts.affordable === undefined ? null : amounts.affordable,
       fullCount: amounts.fullCount === undefined ? amounts.canBuy : amounts.fullCount, // before the wallet cap
       walletShort: amounts.walletShort === undefined ? null : amounts.walletShort,
+      marketText: formatMarketShort(fig), // '' when unknown: no Market value line
+      marketLoss: !!fig && fig.diff < 0,
       link: shopLink(shopId),
       linkLabel: 'Go to ' + base.shopName,
     });
@@ -353,6 +372,13 @@ export function renderStatus(status) {
   return html;
 }
 
+// ' \u00b7 Market ...' at the end of a watch list row's meta line, coloured by gain or loss.
+function marketSpan(r) {
+  if (!r.marketText) return '';
+  const cls = r.marketText === 'Not tradable' ? 'tssm-market' : 'tssm-market ' + (r.marketLoss ? 'tssm-loss' : 'tssm-gain');
+  return ' \u00b7 <span class="' + cls + '">' + esc(r.marketText) + '</span>';
+}
+
 export function renderWatchList(groups) {
   if (groups.length === 0) return '<p class="tssm-muted">No items match.</p>';
   let html = '';
@@ -365,7 +391,7 @@ export function renderWatchList(groups) {
         '<li class="tssm-item tssm-st-' + esc(r.status.code) + '">' +
         '<label class="tssm-check"><input type="checkbox" data-action="toggle-watch" data-key="' + esc(r.key) + '"' + (r.enabled ? ' checked' : '') + '>' +
         '<span class="tssm-name">' + esc(r.name) + where + '</span></label>' +
-        '<span class="tssm-meta">' + esc(stock) + esc(formatMoney(r.price)) + ' \u00b7 ' + esc(r.status.label) + '</span>' +
+        '<span class="tssm-meta">' + esc(stock) + esc(formatMoney(r.price)) + ' \u00b7 ' + esc(r.status.label) + marketSpan(r) + '</span>' +
         (r.watched
           ? '<label class="tssm-min">Min stock <input type="number" inputmode="numeric" min="1" step="1" data-action="min-stock" data-key="' + esc(r.key) + '" value="' + esc(r.minStock) + '"></label>' +
             btn('remove-watch', 'Remove', ' data-key="' + esc(r.key) + '"')
@@ -406,6 +432,7 @@ export function renderOptions(o) {
     (o.canNotify ? check('notify', 'System notification', o.notify) : '') +
     check('alertOnLoad', 'Alert for items already in stock when Torn opens', o.alertOnLoad) +
     walletOption(o) +
+    check('showMarket', 'Show market value (one API call per hour)', o.showMarket) +
     check('paused', 'Pause all checks', o.paused)
   );
 }
@@ -493,6 +520,9 @@ export function renderPopup(vm) {
       '<dl class="tssm-alert-grid">' +
       '<dt>' + (vm.stale ? 'Stock when checked' : 'In stock now') + '</dt><dd>' + esc(formatNumber(r.stock)) + '</dd>' +
       '<dt>Price each</dt><dd>' + esc(formatMoney(r.price)) + '</dd>' +
+      (r.marketText
+        ? '<dt>Market value</dt><dd class="tssm-market ' + (r.marketLoss ? 'tssm-loss' : 'tssm-gain') + '">' + esc(r.marketText) + '</dd>'
+        : '') +
       '<dt>You can buy now</dt><dd>' + esc(formatNumber(r.canBuy) + canBuyNote(vm, r)) + '</dd>' +
       '<dt>Total cost</dt><dd>' + esc(formatMoney(r.totalCost)) + '</dd>' +
       walletLine(vm, r) +
@@ -581,6 +611,8 @@ export const STYLES = `
 #tssm-root .tssm-buys { margin: 6px 0; padding-left: 20px; }
 #tssm-root .tssm-warn { color: var(--tssm-warn); }
 #tssm-root .tssm-ok { color: var(--tssm-ok); }
+#tssm-root .tssm-gain { color: var(--tssm-ok); }
+#tssm-root .tssm-loss { color: var(--tssm-warn); }
 #tssm-root .tssm-levels { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 13px; color: var(--tssm-fg); }
 #tssm-root .tssm-levels th, #tssm-root .tssm-levels td { border: 1px solid var(--tssm-line); padding: 6px 8px; text-align: center; color: var(--tssm-fg); background: transparent; }
 #tssm-root .tssm-levels th:first-child, #tssm-root .tssm-levels td:first-child { text-align: left; }

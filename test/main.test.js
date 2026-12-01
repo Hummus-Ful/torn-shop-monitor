@@ -5,6 +5,7 @@ import { createApp, readSettings, isExcludedPage, boot, countSnoozed, RECORDS_KE
 import { createPlatform } from '../src/platform.js';
 import { createApiClient } from '../src/api.js';
 import { LOCK_KEY } from '../src/leader.js';
+import { buildWatchGroups } from '../src/view.js';
 import { FakeStorage, FakeClock, loadFixture, withStock, shopBuy, keyInfoResponse, FAKE_KEY, FAKE_KEY_2 } from './support/helpers.js';
 
 const GLUE = '113:1318';
@@ -31,6 +32,9 @@ function makeBrowser() {
     keyInfoCalls: [], // key info calls are kept apart too
     access: keyInfoResponse('Full Access'),
     keyInfoReply: null, // set to override the next key info responses
+    marketCalls: [], // market value calls are kept apart too
+    marketPrices: {}, // { [itemId]: market_price } in the fake /v2/torn/{ids}/items answers
+    marketReply: null, // set to override the next market value responses
   };
   world.gm.set('apiKey', FAKE_KEY);
   world.gm.set('watchList', [{ itemId: 1318, shopId: 113, enabled: true, minStock: 1 }]);
@@ -64,6 +68,17 @@ function makeBrowser() {
       world.keyInfoCalls.push({ at: world.clock.now(), url, headers });
       if (world.keyInfoReply) return world.keyInfoReply();
       return { status: 200, text: JSON.stringify(world.access) };
+    }
+    // Market values: /v2/torn/{ids}/items (before the cityshops default).
+    const items = url.match(/^https:\/\/api\.torn\.com\/v2\/torn\/([\d,]+)\/items$/);
+    if (items) {
+      world.marketCalls.push({ at: world.clock.now(), url, headers });
+      if (world.marketReply) return world.marketReply();
+      const list = items[1].split(',').map(Number).map((id) => ({
+        id, name: 'Item ' + id, is_tradable: true,
+        value: { vendor: null, shops: [], buy_price: 1, sell_price: 1, market_price: world.marketPrices[id] || 0 },
+      }));
+      return { status: 200, text: JSON.stringify({ items: list }) };
     }
     world.calls.push({ at: world.clock.now(), url, headers });
     if (world.reply) return world.reply();
@@ -801,8 +816,9 @@ describe('purchase tracking', () => {
       { shopName: 'Pharmacy', itemName: 'Empty Blood Bag', quantity: 40 },
       { shopName: 'Print Store', itemName: 'Glue', quantity: 20 },
     ]);
-    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1], '4',
-      'status, stock and log calls are counted, plus the daily key info read');
+    // 5 since plan 05: the first check also makes the hourly market value read.
+    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1], '5',
+      'status, stock and log calls are counted, plus the daily key info and hourly market reads');
 
     await w.clock.advance(119000);
     assert.equal(w.logCalls.length, 1);
@@ -1024,7 +1040,8 @@ describe('key access level', () => {
     const a = openTab(w, 'A');
     await a.app.start();
     assert.equal(a.ui.sounds, 1);
-    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1], '3', 'a skipped log read is not counted');
+    // 4 since plan 05: status, stock, key info and the first market value read (Public keys can read it).
+    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1], '4', 'a skipped log read is not counted');
     await w.clock.advance(10 * MIN);
     a.app.actions.retryLog();
     await w.clock.advance(5000);
@@ -1313,5 +1330,77 @@ describe('wallet in the alert', () => {
     assert.equal(w.statusCalls[0].url, 'https://api.torn.com/v2/user/basic');
     assert.equal(a.ui.last().popup.wallet, null);
     assert.equal(a.ui.last().options.useWallet, false);
+  });
+});
+
+describe('market value', () => {
+  const HOUR = 60 * 60000;
+  const glueRow = (tab) => {
+    const vm = tab.ui.last();
+    return buildWatchGroups({ ...vm.watch, query: '' })[0].rows[0];
+  };
+
+  test('watching Glue: one market call at the first check, none for the next hour; popup and watch list show it', async () => {
+    const w = makeBrowser();
+    w.marketPrices = { 1318: 45 };
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    const b = openTab(w, 'B');
+    await a.app.start();
+    await b.app.start();
+    assert.equal(w.marketCalls.length, 1, 'only the leader reads it');
+    assert.equal(w.marketCalls[0].url, 'https://api.torn.com/v2/torn/1318/items');
+    assert.deepEqual(w.marketCalls[0].headers, { Authorization: 'ApiKey ' + FAKE_KEY });
+    assert.equal(a.ui.last().popup.rows[0].marketText, '$45 (+$30 each, x3.0)');
+    b.app.refresh(); // what a storage event on tssm.market does in tab B
+    assert.equal(glueRow(b).marketText, 'Market $45 · +$30 each (x3.0)');
+    assert.ok(!w.localStorage.dump().includes(FAKE_KEY));
+
+    await w.clock.advance(HOUR - 1000);
+    assert.equal(w.marketCalls.length, 1, 'none for the next hour');
+    assert.ok(w.calls.length > 100, 'stock checks carry on');
+    await w.clock.advance(30000);
+    assert.equal(w.marketCalls.length, 2);
+  });
+
+  test('a newly watched item is read at the next check', async () => {
+    const w = makeBrowser();
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(w.marketCalls.length, 1);
+    a.app.actions.toggleWatch('110:66', true);
+    await w.clock.advance(30000);
+    assert.equal(w.marketCalls.length, 2);
+    assert.equal(w.marketCalls[1].url, 'https://api.torn.com/v2/torn/66,1318/items');
+  });
+
+  test('a failed read waits 15 min and never stops the stock checks', async () => {
+    const w = makeBrowser();
+    w.marketReply = () => ({ status: 200, text: JSON.stringify({ error: { code: 17, error: 'Backend error' } }) });
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(w.marketCalls.length, 1);
+    await w.clock.advance(14 * 60000);
+    assert.equal(w.marketCalls.length, 1);
+    assert.equal(a.ui.last().status.stopped, false);
+    w.marketReply = null;
+    await w.clock.advance(60000);
+    assert.equal(w.marketCalls.length, 2);
+    assert.equal(w.calls.length, 31, 'stock checks every 30 s throughout');
+  });
+
+  test('option off: zero market calls, nothing shown', async () => {
+    const w = makeBrowser();
+    w.marketPrices = { 1318: 45 };
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    a.app.actions.setOption('showMarket', false);
+    assert.equal(a.ui.last().options.showMarket, false);
+    await a.app.start();
+    await w.clock.advance(2 * HOUR);
+    assert.equal(w.marketCalls.length, 0);
+    assert.equal(a.ui.last().popup.rows[0].marketText, '');
+    assert.equal(a.ui.last().watch.market, null);
+    assert.equal(glueRow(a).marketText, '');
   });
 });

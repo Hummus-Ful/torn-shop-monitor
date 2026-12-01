@@ -89,6 +89,7 @@ describe('watch list picker', () => {
     assert.deepEqual(groups[0].rows[0], {
       key: GLUE, itemId: 1318, shopId: 113, name: 'Glue', shopName: 'Print Store', price: 16, stock: 640,
       watched: true, enabled: true, minStock: 50, status: { code: 'in', label: 'in stock' },
+      marketText: '', marketLoss: false, // no market values passed
     });
     const shopIds = groups.slice(1).map((g) => g.shopId);
     assert.deepEqual(shopIds, [...shopIds].sort((a, b) => a - b));
@@ -120,7 +121,8 @@ describe('alert popup', () => {
     assert.deepEqual(vm.rows[0], {
       key: GLUE, name: 'Glue', shopName: 'Print Store', stock: 640, price: 15, canBuy: 80, totalCost: 1200, remaining: 80,
       walletLimited: false, affordable: null, fullCount: 80, walletShort: null,
-      link: 'https://www.torn.com/shops.php?step=printstore', linkLabel: 'Go to Print Store',
+      marketText: '', marketLoss: false, // no market values passed
+      link:'https://www.torn.com/shops.php?step=printstore', linkLabel: 'Go to Print Store',
     });
     assert.equal(vm.checkedAgo, '12 s ago');
     assert.equal(vm.stale, false);
@@ -502,5 +504,59 @@ describe('options: wallet', () => {
     const html = renderOptions({ ...o, canReadMoney: false });
     assert.ok(/data-name="useWallet" checked disabled>/.test(html));
     assert.ok(html.includes('Your key can\u2019t read money'));
+  });
+});
+
+describe('market value', () => {
+  const wl = [{ itemId: 1318, shopId: 113, enabled: true, minStock: 1 }];
+  const glueSnap = snap({ [GLUE]: { stock: 640, price: 2500 }, '113:66': { stock: 5, price: 100 } });
+  const watched = (market) => buildWatchGroups({ items: ITEMS, watchList: wl, snapshot: glueSnap, query: '', market });
+
+  test('watched rows show the figures; other rows never do', () => {
+    const groups = watched({ 1318: { market: 4950, tradable: true }, 66: { market: 9999, tradable: true } });
+    const glue = groups[0].rows[0];
+    assert.equal(glue.marketText, 'Market $4,950 · +$2,450 each (x2.0)');
+    assert.equal(glue.marketLoss, false);
+    for (const g of groups.slice(1)) for (const r of g.rows) assert.equal(r.marketText, '', r.key);
+    const html = renderWatchList(groups);
+    assert.ok(html.includes(' · <span class="tssm-market tssm-gain">Market $4,950 · +$2,450 each (x2.0)</span></span>'));
+    assert.equal(html.split('tssm-market').length - 1, 1);
+  });
+
+  test('untradable, unknown, option off', () => {
+    assert.equal(watched({ 1318: { market: null, tradable: false } })[0].rows[0].marketText, 'Not tradable');
+    assert.ok(renderWatchList(watched({ 1318: { market: null, tradable: false } })).includes('<span class="tssm-market">Not tradable</span>'));
+    assert.equal(watched({ 1318: { market: null, tradable: true } })[0].rows[0].marketText, '');
+    assert.equal(watched({})[0].rows[0].marketText, '');
+    assert.equal(watched(null)[0].rows[0].marketText, '');
+    assert.ok(!renderWatchList(watched(null)).includes('tssm-market'));
+  });
+
+  test('a loss is marked tssm-loss; text is escaped', () => {
+    const groups = watched({ 1318: { market: 1000, tradable: true } });
+    assert.equal(groups[0].rows[0].marketLoss, true);
+    assert.ok(renderWatchList(groups).includes('<span class="tssm-market tssm-loss">Market $1,000 · -$1,500 each (x0.4)</span>'));
+    const evil = renderWatchList([{ id: 'watching', title: 'W', rows: [{ ...groups[0].rows[0], marketText: '<b>x</b>' }] }]);
+    assert.ok(!evil.includes('<b>'));
+    assert.ok(evil.includes('&lt;b&gt;x&lt;/b&gt;'));
+  });
+
+  test('popup: Market value line after Price each, only when known', () => {
+    const alert = { id: 'x', keys: [GLUE] };
+    const vm = buildAlertRows({ alert, items: ITEMS, snapshot: glueSnap, now: T0, market: { 1318: { market: 4950, tradable: true } } });
+    const html = renderPopup(vm);
+    assert.ok(html.includes('<dt>Price each</dt><dd>$2,500</dd><dt>Market value</dt><dd class="tssm-market tssm-gain">$4,950 (+$2,450 each, x2.0)</dd>'), html);
+    const loss = renderPopup(buildAlertRows({ alert, items: ITEMS, snapshot: glueSnap, now: T0, market: { 1318: { market: 2000, tradable: true } } }));
+    assert.ok(loss.includes('<dd class="tssm-market tssm-loss">$2,000 (-$500 each, x0.8)</dd>'));
+    for (const market of [null, {}, { 1318: { market: null, tradable: true } }, { 1318: { market: 4950, tradable: false } }]) {
+      assert.ok(!renderPopup(buildAlertRows({ alert, items: ITEMS, snapshot: glueSnap, now: T0, market })).includes('Market value'), JSON.stringify(market));
+    }
+  });
+
+  test('option and colours', () => {
+    assert.ok(renderOptions({ intervalSec: 30, showMarket: true }).includes('data-name="showMarket" checked>Show market value (one API call per hour)'));
+    assert.ok(!renderOptions({ intervalSec: 30, showMarket: false }).includes('data-name="showMarket" checked'));
+    assert.ok(STYLES.includes('.tssm-gain { color: var(--tssm-ok); }'));
+    assert.ok(STYLES.includes('.tssm-loss { color: var(--tssm-warn); }'));
   });
 });
