@@ -67,7 +67,9 @@ stock again. Buying stays manual, in line with Torn's rules.
 - **Watch list.** Pick items from a built-in list of every city shop item (search by item or
   shop), with an optional minimum stock per item.
 - **Restock alerts.** When a watched item goes from sold out to in stock, a popup shows the stock,
-  the price, how many you can still buy today, the total cost and a **Go to shop** button.
+  the price, how many you can still buy today, the total cost and a **Go to shop** button. With a
+  Limited (or Full) key it also shows your wallet and how many you can afford with the cash on
+  hand.
 - **Snooze or dismiss.** Snooze an item for 10 minutes, or dismiss it for the day (quiet until
   00:00 TCT).
 - **Daily purchase counter.** Counts today's city shop purchases (100 a day across all shops)
@@ -93,6 +95,10 @@ stock again. Buying stays manual, in line with Torn's rules.
   `/v2/user/basic` (your status: Okay, flying, abroad, ...), `/v2/user/log?log=4200` (today's
   shop purchases) and `/v2/key/info` (what the key is allowed to read; checked when a key is
   saved and once a day). Nothing is sent anywhere else.
+- When **Show how many you can afford** is on (the default) and the key can read money, the
+  status call becomes `/v2/user?selections=basic,money`: the same one call, now with your wallet.
+  Only the wallet amount is kept (in the browser, so every Torn tab shows it); the bank, vault,
+  points and the rest of the money answer are dropped.
 
 ### Built with
 
@@ -116,6 +122,7 @@ stock again. Buying stays manual, in line with Torn's rules.
   [Settings > API Keys](https://www.torn.com/preferences.php#tab=api) and name it
   "Shop Monitor":
   - **Public** is enough for stock alerts and travel detection.
+  - **Limited Access** is enough to show your wallet and how many you can afford in the alert.
   - **Full Access** is needed to count today's purchases from the activity log. With a lower
     level, alerts still work and you keep the count by hand.
 

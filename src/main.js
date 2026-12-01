@@ -16,7 +16,7 @@
 // read with a key that can't read it, and the API key section says what the key can do.
 import {
   decideAlerts, snoozeRecord, dismissRecord, keepUserHolds, mergeCatalog, currentCount, dayKey, clampInterval,
-  isValidKeyFormat, maskKey, maskSecrets, createLogger, itemKey, DAILY_LIMIT, DEFAULT_INTERVAL_SEC,
+  isValidKeyFormat, maskKey, maskSecrets, createLogger, itemKey, recordCall, DAILY_LIMIT, DEFAULT_INTERVAL_SEC,
 } from './core.js';
 import { catalogItems } from './catalog.js';
 import { createPlatform } from './platform.js';
@@ -46,6 +46,7 @@ export function readSettings(S) {
     sound: S.get('sound', true) !== false,
     notify: S.get('notify', false) === true,
     alertOnLoad: S.get('alertOnLoad', true) !== false,
+    useWallet: S.get('useWallet', true) !== false,
     watchList: Array.isArray(wl) ? wl.filter(validEntry) : [],
   };
 }
@@ -138,17 +139,32 @@ export function createApp(deps) {
   const leaderKeyInfo = keyInfo && {
     isDue: keyInfo.isDue,
     async read() {
-      const couldRead = capabilities(keyInfo.last()).log;
+      const before = keyInfo.last();
+      const couldRead = capabilities(before).log;
       const r = await keyInfo.read();
       if (!couldRead && keyCapabilities().log && purchases) purchases.reset();
+      // The key info changed: the extra status selections (wallet) may work now.
+      if (travel && JSON.stringify(before) !== JSON.stringify(keyInfo.last())) travel.retryExtras();
       return r;
     },
   };
 
+  // The wallet is read with the status, in the same call, when the option is on and the key
+  // can read money.
+  const wantWallet = () => readSettings(S).useWallet && keyCapabilities().money;
   // Needs an API client that can read the status; without one, checking never pauses.
   const travel = typeof api.fetchStatus === 'function'
-    ? createTravelTracker({ storage, api, clock })
+    ? createTravelTracker({
+      storage, api, clock,
+      extras: () => (wantWallet() ? ['money'] : []),
+      // A retry inside a status read (the combined call failed) is counted like any other call.
+      onCall: () => shared.update({ calls: recordCall(shared.get().calls, clock.now()) }),
+    })
     : null;
+  // { amount, at } for the popup, or null (option off, key can't read money, or never read).
+  const walletFrom = (extra) => (wantWallet() && extra && typeof extra.wallet === 'number'
+    ? { amount: extra.wallet, at: extra.walletAt }
+    : null);
   const isTravelling = () => !!(travel && travel.away());
 
   function setAlertKeys(fn) {
@@ -249,7 +265,10 @@ export function createApp(deps) {
     const st = shared.get();
     const items = allItems();
     const today = buildToday(S.get('bought', null), now, purchases ? purchases.get() : null, items);
-    const popup = buildAlertRows({ alert: readJson(storage, ALERT_KEY), items, snapshot: st.snapshot || null, bought: today.bought, now });
+    const popup = buildAlertRows({
+      alert: readJson(storage, ALERT_KEY), items, snapshot: st.snapshot || null, bought: today.bought, now,
+      wallet: travel ? walletFrom(travel.extra()) : null,
+    });
     const alertIsNew = popup.rows.length > 0 && popup.id !== lastAlertId;
     if (popup.rows.length) lastAlertId = popup.id;
     const vm = {
@@ -258,7 +277,7 @@ export function createApp(deps) {
         snoozed: countSnoozed(readJson(storage, RECORDS_KEY), settings.watchList, now),
       }),
       today,
-      options: { ...settings, canNotify: !!platform.notify },
+      options: { ...settings, canNotify: !!platform.notify, canReadMoney: keyCapabilities().money },
       key: keyView(),
       watch: { items, watchList: settings.watchList, snapshot: st.snapshot || null, bought: today.bought },
       popup,
@@ -320,7 +339,7 @@ export function createApp(deps) {
     },
     setOption(name, value) {
       if (name === 'intervalSec') S.set('intervalSec', clampInterval(Number(value)));
-      else if (['paused', 'sound', 'notify', 'alertOnLoad'].includes(name)) S.set(name, !!value);
+      else if (['paused', 'sound', 'notify', 'alertOnLoad', 'useWallet'].includes(name)) S.set(name, !!value);
       refresh();
     },
     async saveKey(input) {

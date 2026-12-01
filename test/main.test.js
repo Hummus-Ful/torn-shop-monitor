@@ -26,6 +26,8 @@ function makeBrowser() {
     statusCalls: [], // status (travel) calls are kept apart too
     status: { description: 'Okay', details: null, state: 'Okay', color: 'green', until: null },
     statusReply: null, // set to override the next status responses
+    wallet: null, // money.wallet in combined status answers; null = no money part
+    keyLevel: 'Full Access', // what the fake API lets the key read in the combined status call
     keyInfoCalls: [], // key info calls are kept apart too
     access: keyInfoResponse('Full Access'),
     keyInfoReply: null, // set to override the next key info responses
@@ -33,6 +35,21 @@ function makeBrowser() {
   world.gm.set('apiKey', FAKE_KEY);
   world.gm.set('watchList', [{ itemId: 1318, shopId: 113, enabled: true, minStock: 1 }]);
   world.request = async (url, headers) => {
+    // Combined status call: /v2/user?selections=basic,money,...
+    if (url.startsWith('https://api.torn.com/v2/user?')) {
+      world.statusCalls.push({ at: world.clock.now(), url, headers });
+      if (world.statusReply) return world.statusReply();
+      const selections = (new URL(url).searchParams.get('selections') || '').split(',');
+      const canMoney = ['Limited Access', 'Full Access'].includes(world.keyLevel);
+      if (selections.includes('money') && !canMoney) {
+        return { status: 200, text: JSON.stringify({ error: { code: 16, error: 'Access level of this key is not high enough' } }) };
+      }
+      const body = { profile: { id: 1, name: 'Tester', level: 1, gender: 'Enby', status: world.status } };
+      if (selections.includes('money') && world.wallet !== null) {
+        body.money = { points: 5, wallet: world.wallet, company: 0, vault: 777, cayman_bank: 0, city_bank: null, faction: null, daily_networth: 1 };
+      }
+      return { status: 200, text: JSON.stringify(body) };
+    }
     if (url.includes('/v2/user/basic')) {
       world.statusCalls.push({ at: world.clock.now(), url, headers });
       if (world.statusReply) return world.statusReply();
@@ -295,7 +312,8 @@ describe('travel and status', () => {
     assert.equal(w.statusCalls.length, 3);
     assert.equal(w.calls.length, 3);
     for (const c of w.statusCalls) {
-      assert.equal(c.url, 'https://api.torn.com/v2/user/basic');
+      // Full key with the wallet option on (the default): status and wallet in one call.
+      assert.equal(c.url, 'https://api.torn.com/v2/user?selections=basic,money');
       assert.deepEqual(c.headers, { Authorization: 'ApiKey ' + FAKE_KEY });
     }
     assert.ok(!w.localStorage.dump().includes('Tester'), 'only the status is stored, not the name');
@@ -425,7 +443,9 @@ describe('travel and status', () => {
     // Unexpected shape: what /v2/user/travel returns (the 1.2 first build called it by mistake).
     w.statusReply = () => ({ status: 200, text: JSON.stringify({ travel: { destination: 'Mexico', method: 'standard', departed_at: 1, arrival_at: 2, time_left: 900 } }) });
     await w.clock.advance(30000);
-    assert.equal(w.statusCalls.length, 2);
+    // The combined call had no status: one retry with /v2/user/basic (same odd answer here).
+    assert.equal(w.statusCalls.length, 3);
+    assert.equal(w.statusCalls[2].url, 'https://api.torn.com/v2/user/basic');
     assert.equal(w.calls.length, 2);
     assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'Travel check')[1],
       'Failing (2 in a row): Response has no profile status. Checking carries on as if your status were Okay.');
@@ -440,13 +460,16 @@ describe('travel and status', () => {
     const a = openTab(w, 'A');
     await a.app.start();
     await w.clock.advance(10 * MIN);
-    assert.equal(w.statusCalls.length, 1, 'no more status calls');
+    // The combined call (status and wallet) got code 16, then the retry with /v2/user/basic too.
+    assert.equal(w.statusCalls.length, 2, 'no more status calls');
+    assert.equal(w.statusCalls[1].url, 'https://api.torn.com/v2/user/basic');
     assert.equal(w.calls.length, 21);
     assert.match(a.ui.last().status.rows.find((r) => r[0] === 'Travel check')[1], /^Off: your key.s access level is too low/);
     w.statusReply = null;
     a.app.actions.resume();
     await w.clock.advance(30000);
-    assert.equal(w.statusCalls.length, 2);
+    assert.equal(w.statusCalls.length, 3);
+    assert.equal(w.statusCalls[2].url, 'https://api.torn.com/v2/user?selections=basic,money', 'Resume tries the wallet again');
     assert.ok(!a.ui.last().status.rows.some((r) => r[0] === 'Travel check'));
   });
 });
@@ -1197,5 +1220,98 @@ describe('excluded pages', () => {
     });
     assert.equal(boot(win, {}), null);
     assert.deepEqual(touched, [], 'nothing else on the page is used');
+  });
+});
+
+describe('wallet in the alert', () => {
+  const MIN = 60000;
+  const callsRow = (tab) => tab.ui.last().status.rows.find((r) => r[0] === 'API calls, last 60 s')[1];
+
+  test('Full key, option on: one combined status call; the popup caps by the wallet', async () => {
+    const w = makeBrowser();
+    w.wallet = 1000;
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.equal(w.statusCalls.length, 1);
+    assert.equal(w.statusCalls[0].url, 'https://api.torn.com/v2/user?selections=basic,money');
+    assert.equal(a.ui.sounds, 1);
+    const popup = a.ui.last().popup;
+    assert.equal(popup.wallet, 1000);
+    assert.equal(popup.rows[0].canBuy, Math.min(640, 100, Math.floor(1000 / 15)));
+    assert.equal(popup.rows[0].walletLimited, true);
+    assert.equal(a.ui.last().options.canReadMoney, true);
+    const dump = w.localStorage.dump() + JSON.stringify([...w.gm.entries()].filter(([k]) => k !== 'apiKey'));
+    for (const s of ['vault', '777', 'points', FAKE_KEY]) assert.ok(!dump.includes(s), s);
+  });
+
+  test('the per-check call count is unchanged: the combined call replaces the basic one', async () => {
+    const run = async (useWallet) => {
+      const w = makeBrowser();
+      w.wallet = 5000;
+      w.gm.set('useWallet', useWallet);
+      const a = openTab(w, 'A');
+      await a.app.start();
+      await w.clock.advance(MIN);
+      return { w, calls: callsRow(a) };
+    };
+    const on = await run(true);
+    const off = await run(false);
+    assert.equal(on.calls, off.calls);
+    assert.equal(on.w.statusCalls.length, off.w.statusCalls.length);
+    assert.ok(off.w.statusCalls.every((c) => c.url === 'https://api.torn.com/v2/user/basic'), 'option off: basic only');
+    assert.ok(on.w.statusCalls.every((c) => c.url.endsWith('selections=basic,money')));
+  });
+
+  test('Public key: /v2/user/basic, no money asked for, popup as before', async () => {
+    const w = makeBrowser();
+    w.access = keyInfoResponse('Public Only');
+    w.keyLevel = 'Public Only';
+    w.wallet = 1000;
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.ok(w.statusCalls.length >= 1);
+    for (const c of w.statusCalls) assert.equal(c.url, 'https://api.torn.com/v2/user/basic');
+    const popup = a.ui.last().popup;
+    assert.equal(popup.wallet, null);
+    assert.equal(popup.rows[0].canBuy, 100);
+    assert.equal(a.ui.last().options.canReadMoney, false);
+  });
+
+  test('key info out of date, code 16 on money: one extra call, once; travel detection stays on', async () => {
+    const w = makeBrowser();
+    w.keyLevel = 'Minimal Access'; // the stored key info still says Full Access
+    w.wallet = 1000;
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    assert.deepEqual(w.statusCalls.map((c) => c.url), [
+      'https://api.torn.com/v2/user?selections=basic,money',
+      'https://api.torn.com/v2/user/basic',
+    ]);
+    assert.equal(a.ui.last().popup.wallet, null);
+    const baseline = makeBrowser();
+    baseline.wallet = 1000;
+    baseline.glue = 640;
+    const b = openTab(baseline, 'B');
+    await b.app.start();
+    assert.equal(Number(callsRow(a)), Number(callsRow(b)) + 1, 'the retry is counted');
+    await w.clock.advance(MIN);
+    assert.equal(w.statusCalls.length, 4, 'basic only from now on: one call per check');
+    assert.ok(w.statusCalls.slice(2).every((c) => c.url === 'https://api.torn.com/v2/user/basic'));
+    assert.ok(!a.ui.last().status.rows.some((r) => r[0] === 'Travel check'));
+  });
+
+  test('option off: no money asked for, no wallet line', async () => {
+    const w = makeBrowser();
+    w.wallet = 1000;
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    a.app.actions.setOption('useWallet', false);
+    await a.app.start();
+    assert.equal(w.statusCalls[0].url, 'https://api.torn.com/v2/user/basic');
+    assert.equal(a.ui.last().popup.wallet, null);
+    assert.equal(a.ui.last().options.useWallet, false);
   });
 });

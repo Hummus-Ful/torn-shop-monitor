@@ -119,6 +119,7 @@ describe('alert popup', () => {
     assert.equal(vm.rows.length, 1);
     assert.deepEqual(vm.rows[0], {
       key: GLUE, name: 'Glue', shopName: 'Print Store', stock: 640, price: 15, canBuy: 80, totalCost: 1200, remaining: 80,
+      walletLimited: false, affordable: null,
       link: 'https://www.torn.com/shops.php?step=printstore', linkLabel: 'Go to Print Store',
     });
     assert.equal(vm.checkedAgo, '12 s ago');
@@ -398,5 +399,69 @@ describe('styles', () => {
     assert.ok(STYLES.includes('grid-template-columns: repeat(2, minmax(0, 1fr))'));
     const html = renderWatchList([{ id: 'shop-1', title: 'Shop', shopId: 1, rows: [{ key: '1:2', name: 'X', shopName: 'Shop', price: 1, stock: 1, watched: false, enabled: false, minStock: 1, status: { code: 'in', label: 'in stock' } }] }]);
     assert.ok(html.includes('<ul class="tssm-tiles">'));
+  });
+});
+
+describe('alert popup: wallet', () => {
+  const glueAlert = (wallet, extra = {}) => buildAlertRows({
+    alert: { id: 'x', keys: [GLUE] }, items: ITEMS, snapshot: snap({ [GLUE]: { stock: 640, price: 15 } }), bought: 20, now: T0, wallet, ...extra,
+  });
+
+  test('wallet line and "(wallet)" when the wallet is the limit', () => {
+    const vm = glueAlert({ amount: 1000, at: T0 - 30000 });
+    assert.equal(vm.wallet, 1000);
+    assert.equal(vm.rows[0].canBuy, 66);
+    assert.equal(vm.rows[0].walletLimited, true);
+    assert.equal(vm.rows[0].affordable, 66);
+    assert.equal(vm.rows[0].totalCost, 990);
+    const html = renderPopup(vm);
+    assert.ok(html.includes('<dt>You can buy now</dt><dd>66 (wallet)</dd>'), html);
+    assert.ok(html.includes('<dt>Wallet</dt><dd>$1,000</dd>'));
+  });
+
+  test('enough cash: wallet shown, no marker', () => {
+    const html = renderPopup(glueAlert({ amount: 1234567, at: T0 }));
+    assert.ok(html.includes('<dd>80</dd>'));
+    assert.ok(!html.includes('(wallet)'));
+    assert.ok(html.includes('<dt>Wallet</dt><dd>$1,234,567</dd>'));
+  });
+
+  test('not enough for one item', () => {
+    const vm = glueAlert({ amount: 10, at: T0 });
+    assert.equal(vm.rows[0].canBuy, 0);
+    assert.ok(renderPopup(vm).includes('<dd>0: not enough cash on hand</dd>'));
+  });
+
+  test('a wallet older than 5 minutes is ignored', () => {
+    const vm = glueAlert({ amount: 10, at: T0 - 5 * 60000 - 1 });
+    assert.equal(vm.wallet, null);
+    assert.equal(vm.rows[0].canBuy, 80);
+    assert.ok(!renderPopup(vm).includes('Wallet'));
+    assert.equal(glueAlert({ amount: 10, at: T0 - 5 * 60000 }).wallet, 10, 'exactly 5 minutes is still fresh');
+  });
+
+  test('no wallet: output identical to before', () => {
+    const without = buildAlertRows({ alert: { id: 'x', keys: [GLUE] }, items: ITEMS, snapshot: snap({ [GLUE]: { stock: 640, price: 15 } }), bought: 20, now: T0 });
+    const withNull = glueAlert(null);
+    assert.equal(renderPopup(withNull), renderPopup(without));
+    assert.ok(!renderPopup(without).includes('Wallet'));
+    assert.equal(withNull.wallet, null);
+  });
+});
+
+describe('options: wallet', () => {
+  const o = { intervalSec: 45, sound: true, notify: false, alertOnLoad: true, paused: false, canNotify: false, useWallet: true };
+  test('checkbox shown and checked; enabled when money can be read', () => {
+    const html = renderOptions({ ...o, canReadMoney: true });
+    assert.ok(/data-name="useWallet" checked>/.test(html));
+    assert.ok(html.includes('Show how many you can afford (reads your wallet; needs a Limited key)'));
+    assert.ok(!html.includes('disabled'));
+    assert.ok(!html.includes('can\u2019t read money'));
+    assert.ok(!/data-name="useWallet" checked/.test(renderOptions({ ...o, useWallet: false, canReadMoney: true })));
+  });
+  test('disabled with a note when the key can\u2019t read money', () => {
+    const html = renderOptions({ ...o, canReadMoney: false });
+    assert.ok(/data-name="useWallet" checked disabled>/.test(html));
+    assert.ok(html.includes('Your key can\u2019t read money'));
   });
 });

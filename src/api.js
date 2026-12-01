@@ -1,10 +1,10 @@
 // Torn API client for /v2/torn/cityshops, the purchase log (/v2/user/log?log=4200), the
-// user's status (/v2/user/basic) and the key's access level (/v2/key/info).
+// user's status (/v2/user/basic, or /v2/user?selections=basic,... with extras) and the key's access level (/v2/key/info).
 // It gets its `request(url, headers)` function from the platform layer (or a fake in tests),
 // so it never touches the network by itself. The key goes only in the Authorization header.
 import { parseCityShops, isValidKeyFormat, createLogger } from './core.js';
 import { logUrl, parsePurchaseLog } from './purchases.js';
-import { STATUS_URL, parseUserStatus } from './travel.js';
+import { statusUrl, parseUserStatus } from './travel.js';
 import { KEY_INFO_URL, parseKeyInfo } from './keyinfo.js';
 
 export const CITYSHOPS_URL = 'https://api.torn.com/v2/torn/cityshops';
@@ -62,11 +62,12 @@ export function createApiClient({ request, getKey, log }) {
     return { ok: true, entries: parsed.entries };
   }
 
-  // The user's status (Okay, Traveling, Abroad, Hospital, ...). Same result shapes, with `status`.
-  async function fetchStatus() {
+  // The user's status (Okay, Traveling, Abroad, Hospital, ...). Same result shapes, with `status`
+  // and `extra` ({ wallet, travel }). `extras` adds selections to the same call (see statusUrl).
+  async function fetchStatus(extras = []) {
     const key = getKey();
     if (!key) return { ok: false, error: { code: 1, kind: 'no-key', message: 'No API key set' } };
-    const r = await getJson(STATUS_URL, key);
+    const r = await getJson(statusUrl(extras), key);
     if (!r.ok) return r;
     const parsed = parseUserStatus(r.json);
     if (!parsed.ok) {
@@ -74,7 +75,7 @@ export function createApiClient({ request, getKey, log }) {
       logger.warn('Status API error', parsed.error.code, parsed.error.message);
       return { ok: false, error: { ...parsed.error, kind } };
     }
-    return { ok: true, status: parsed.status };
+    return { ok: true, status: parsed.status, extra: parsed.extra };
   }
 
   // What the key may read. Same result shapes, with `info` (see parseKeyInfo).

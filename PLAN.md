@@ -55,6 +55,14 @@ script reads it when a key is saved and once a day.
 | `/v2/user/money` | Limited |
 | `/v2/user/log` | Full (confirmed live in milestone 8) |
 
+`/v2/user` also takes a comma-separated `selections` list, so one call can read several parts:
+`GET https://api.torn.com/v2/user?selections=basic,money` returns `{ profile, money }` (confirmed
+live 2026-12-01 with a Full key, also with `travel`). `profile.status` has the same shape as in
+`/v2/user/basic`; `money` is `{ points, wallet, company, vault, cayman_bank, city_bank, faction,
+daily_networth }` with `wallet` a plain integer of dollars. The key needs the level of the most
+demanding part (money: Limited); if it is too low, the whole call fails with code 16 (confirmed
+live with a Public key). The script uses this for the wallet in the alert (plan 04).
+
 Two points from the sample that shape the design:
 
 - **Items at 0 still appear.** Glue shows `"current": 0`. So the response seems to list what each shop offers right now, including sold-out items. Cyber Force, Pawn Shop and Recycling Center come back with an empty `items` list. The user says some items and shops are missing; the catalog below handles that.

@@ -26,6 +26,7 @@ green and open a pull request.
 | 1.2.1 Daily limit pause | Built, tested; checked in the dev preview. At 100 of 100 bought (from the log or set by hand), no stock checks or log reads until 00:00 TCT; setting the count below 100 resumes at once. A leftover idle status (Paused, daily limit) now clears as soon as its reason ends, not at the next check. Released as v1.2.1 (2026-11-28); not yet checked on live Torn |
 | 1.2.3 Snooze fix, script status pill | Built, tested; checked in the dev preview. Moving to another Torn page no longer counts as Torn being closed (new `tssm.seen` time), so a snooze or an alert already shown isn't repeated; a running snooze is also kept when Torn really was closed. The header pill shows the script's state instead of the travel status: Stopped (salmon) > Paused (yellow: by hand, daily limit, not Okay in Torn, no key, nothing watched) > Retrying (yellow) > Snoozed (yellow, any watched item snoozed) > OK (green, also during a check) > Starting (grey). Not yet checked on live Torn |
 | Key access level | Built, tested; not yet checked on live Torn. The key's level is read from `/v2/key/info` (on Save and once a day), the API key section shows an **Access** line, and the log isn't read with a key that can't read it. Not released |
+| Wallet in the alert (plan 04) | Built, tested; checked in the dev preview. With a Limited or Full key and the option on, the status call is `/v2/user?selections=basic,money` (no extra calls); the popup shows **Wallet** and caps **You can buy now** by it. Not yet checked on live Torn. Not released |
 
 ## Install a local build
 
@@ -383,6 +384,24 @@ joins them into one file and removes the `import`/`export` lines.
   - Only the log is gated. A key not allowed to read it is counted by hand without any log call,
     and the log is tried again when the answer changes. Status reads are not gated: every key can
     read `/v2/user/basic`, and a wrong list would silently switch travel detection off.
+- **Wallet from the status call (plan 04).** The alert shows the wallet and caps **You can buy
+  now** by it ("37 (wallet)", or "0: not enough cash on hand").
+  - No extra calls: the status read before every check asks `/v2/user?selections=basic,money`
+    instead of `/v2/user/basic` when the **Show how many you can afford** option is on (default)
+    and the key can read money (`capabilities().money`: Limited, Full or a Custom key with
+    `money`). Without that, the URL stays exactly `/v2/user/basic`, so nothing changes for lower
+    keys or with the option off.
+  - Only `money.wallet` is kept, in `tssm.travel` (`extra: { wallet, walletAt }`), because every
+    tab shows it. Vault, bank, points, faction and networth are dropped when parsing.
+  - The wallet never blocks or delays an alert: the user can take cash out of the bank. It is used
+    only when read in the last 5 minutes (`WALLET_FRESH_MS`); older, it counts as unknown.
+  - Fallback: if the combined call answers code 16 (confirmed live for a Public key: the whole
+    call fails, no partial body) or comes back without `profile.status`, the tracker retries once
+    with `/v2/user/basic`, counts that retry in "API calls, last 60 s", and asks basic only
+    (`extrasOff`) until Save, Resume or a change in the key info. Travel detection never depends
+    on the wallet.
+  - `statusUrl(extras)` and the `extra` part of `parseUserStatus` are the shared foundation for
+    plan 08 (travel arrival), which only adds its `travel` selection.
 
 ## Gotchas
 - **The script stays off the attack page** (`page.php?sid=attack&user2ID=...`). The header's

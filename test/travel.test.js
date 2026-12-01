@@ -1,7 +1,7 @@
 import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseUserStatus, planAway, createTravelTracker, TRAVEL_KEY, AWAY_MIN_MS } from '../src/travel.js';
+import { parseUserStatus, planAway, createTravelTracker, statusUrl, TRAVEL_KEY, AWAY_MIN_MS } from '../src/travel.js';
 import { FakeStorage, FakeClock } from './support/helpers.js';
 
 const T0 = Date.UTC(2026, 10, 27, 12, 0, 0);
@@ -11,12 +11,12 @@ const OKAY = { description: 'Okay', details: null, state: 'Okay', color: 'green'
 
 describe('parseUserStatus', () => {
   test('Okay, as in the documented example', () => {
-    assert.deepEqual(parseUserStatus(body(OKAY)), { ok: true, status: { state: 'Okay', description: 'Okay', until: null } });
+    assert.deepEqual(parseUserStatus(body(OKAY)), { ok: true, status: { state: 'Okay', description: 'Okay', until: null }, extra: { wallet: null, travel: null } });
   });
 
   test('Traveling with until and plane type; only state, description and until are kept', () => {
     const r = parseUserStatus(body({ description: 'Traveling to Mexico', details: 'x', state: 'Traveling', color: 'blue', until: 1795000000, plane_image_type: 'private_jet' }));
-    assert.deepEqual(r, { ok: true, status: { state: 'Traveling', description: 'Traveling to Mexico', until: 1795000000 } });
+    assert.deepEqual(r, { ok: true, status: { state: 'Traveling', description: 'Traveling to Mexico', until: 1795000000 }, extra: { wallet: null, travel: null } });
   });
 
   test('missing description falls back to the state; a non-number until is null', () => {
@@ -141,5 +141,109 @@ describe('travel tracker', () => {
     assert.equal(tr.away(), null);
     storage.setItem(TRAVEL_KEY, JSON.stringify({ away: { state: 'Abroad' } })); // no resumeAt
     assert.equal(tr.away(), null);
+  });
+});
+
+describe('statusUrl', () => {
+  test('basic only stays /v2/user/basic; extras go in one combined call, in a fixed order', () => {
+    assert.equal(statusUrl([]), 'https://api.torn.com/v2/user/basic');
+    assert.equal(statusUrl(undefined), 'https://api.torn.com/v2/user/basic');
+    assert.equal(statusUrl(['money']), 'https://api.torn.com/v2/user?selections=basic,money');
+    assert.equal(statusUrl(['travel', 'money', 'bogus']), 'https://api.torn.com/v2/user?selections=basic,money,travel');
+    assert.equal(statusUrl(['bogus']), 'https://api.torn.com/v2/user/basic');
+  });
+});
+
+describe('parseUserStatus: extras', () => {
+  test('the wallet from money; nothing else from it', () => {
+    const r = parseUserStatus({ ...body(OKAY), money: { wallet: 1234, vault: 9, points: 3 } });
+    assert.deepEqual(r.status, { state: 'Okay', description: 'Okay', until: null });
+    assert.deepEqual(r.extra, { wallet: 1234, travel: null });
+  });
+  test('no money, or no number in it: wallet null, not an error', () => {
+    assert.equal(parseUserStatus(body(OKAY)).extra.wallet, null);
+    assert.equal(parseUserStatus({ ...body(OKAY), money: { wallet: '5' } }).extra.wallet, null);
+    assert.equal(parseUserStatus({ ...body(OKAY), money: null }).ok, true);
+  });
+});
+
+describe('travel tracker: extra selections', () => {
+  const CODE16 = { ok: false, error: { code: 16, kind: 'api', message: 'Access level of this key is not high enough' } };
+  const NO_STATUS = { ok: false, error: { code: null, kind: 'invalid-response', message: 'Response has no profile status' } };
+  const okay = (wallet = null) => ({ ok: true, status: { state: 'Okay', description: 'Okay', until: null }, extra: { wallet, travel: null } });
+  const setup = (replies, extras = () => ['money']) => {
+    const storage = new FakeStorage();
+    const clock = new FakeClock(T0);
+    const asked = [];
+    let onCalls = 0;
+    const api = {
+      async fetchStatus(want) {
+        asked.push(want);
+        const r = replies.length > 1 ? replies.shift() : replies[0];
+        return typeof r === 'function' ? r(want) : r;
+      },
+    };
+    const tr = createTravelTracker({ storage, api, clock, extras, onCall: () => onCalls++ });
+    return { tr, storage, clock, asked, onCalls: () => onCalls };
+  };
+
+  test('code 16 on the combined call: one retry without extras, then basic only until reset()', async () => {
+    const { tr, asked, onCalls } = setup([CODE16, okay(), okay(), okay(1000)]);
+    assert.equal(await tr.read(), 'okay');
+    assert.deepEqual(asked, [['money'], []]);
+    assert.equal(onCalls(), 1);
+    assert.equal(tr.get().extrasOff, true);
+    assert.equal(tr.get().mode, null, 'travel detection stays on');
+    await tr.read();
+    assert.deepEqual(asked[2], [], 'the next read asks without extras');
+    assert.equal(onCalls(), 1);
+    tr.reset();
+    assert.equal(tr.get().extrasOff, false);
+    await tr.read();
+    assert.deepEqual(asked[3], ['money']);
+    assert.equal(tr.extra().wallet, 1000);
+  });
+
+  test('combined call ok but without a status: same fallback', async () => {
+    const { tr, asked, onCalls } = setup([NO_STATUS, okay()]);
+    assert.equal(await tr.read(), 'okay');
+    assert.deepEqual(asked, [['money'], []]);
+    assert.equal(onCalls(), 1);
+    assert.equal(tr.get().extrasOff, true);
+    assert.equal(tr.get().failCount, 0);
+  });
+
+  test('retryExtras() asks for the extras again, keeping any pause', async () => {
+    const { tr, asked } = setup([CODE16, okay(), okay(5)]);
+    await tr.read();
+    tr.retryExtras();
+    assert.equal(tr.get().extrasOff, false);
+    await tr.read();
+    assert.deepEqual(asked[2], ['money']);
+  });
+
+  test('without extras code 16 is handled as before: no retry', async () => {
+    const { tr, asked, onCalls } = setup([CODE16], () => []);
+    assert.equal(await tr.read(), 'unavailable');
+    assert.deepEqual(asked, [[]]);
+    assert.equal(onCalls(), 0);
+  });
+
+  test('a network error on the combined call is a failed read, not a fallback', async () => {
+    const { tr, asked } = setup([{ ok: false, error: { code: null, kind: 'network', message: 'offline' } }]);
+    assert.equal(await tr.read(), 'failed');
+    assert.equal(asked.length, 1);
+    assert.notEqual(tr.get().extrasOff, true);
+  });
+
+  test('stores only the wallet amount and when it was read; keeps the last one when a read has none', async () => {
+    const { tr, storage, clock } = setup([okay(1234), okay(null)]);
+    await tr.read();
+    assert.deepEqual(tr.extra(), { wallet: 1234, walletAt: T0, travel: null });
+    await clock.advance(MIN);
+    await tr.read();
+    assert.deepEqual(tr.extra(), { wallet: 1234, walletAt: T0, travel: null });
+    const dump = storage.dump();
+    for (const s of ['vault', 'points', 'cayman', 'networth', 'TestKey']) assert.ok(!dump.includes(s), s);
   });
 });

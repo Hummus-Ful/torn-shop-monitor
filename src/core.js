@@ -118,12 +118,23 @@ export function mergeCatalog(catalog, extras, parsed) {
 // ---------------------------------------------------------------------------
 // Amounts
 
-// min(stock, limit - bought) and its total cost. Never negative.
-export function computeAmounts({ stock, price, bought, limit = DAILY_LIMIT }) {
+// min(stock, limit - bought), capped by what the wallet pays for when it is known, and its
+// total cost. Never negative. wallet: dollars, or null/missing (unknown: not used).
+// Without a wallet the result is { remaining, canBuy, totalCost } as before; with one it also
+// has affordable (how many the wallet pays for, null without a price) and walletLimited (the
+// wallet, not stock or allowance, is what limits canBuy). Without a price the wallet is ignored.
+export function computeAmounts({ stock, price, bought, limit = DAILY_LIMIT, wallet = null }) {
   const remaining = Math.max(0, limit - Math.max(0, bought || 0));
-  const canBuy = Math.max(0, Math.min(Math.max(0, stock || 0), remaining));
+  const byStock = Math.max(0, Math.min(Math.max(0, stock || 0), remaining));
+  if (!isNum(wallet)) return { remaining, canBuy: byStock, totalCost: isNum(price) ? byStock * price : null };
+  let canBuy = byStock;
+  let affordable = null;
+  if (wallet >= 0 && isNum(price) && price > 0) {
+    affordable = Math.floor(wallet / price);
+    canBuy = Math.min(byStock, affordable);
+  }
   const totalCost = isNum(price) ? canBuy * price : null;
-  return { remaining, canBuy, totalCost };
+  return { remaining, canBuy, totalCost, walletLimited: affordable !== null && affordable < byStock, affordable };
 }
 
 // ---------------------------------------------------------------------------

@@ -440,3 +440,47 @@ describe('key handling', () => {
     }
   });
 });
+
+describe('computeAmounts with the wallet', () => {
+  test('the wallet limits how many you can buy', () => {
+    assert.deepEqual(computeAmounts({ stock: 640, price: 15, bought: 20, wallet: 1000 }),
+      { remaining: 80, canBuy: 66, totalCost: 990, walletLimited: true, affordable: 66 });
+  });
+  test('enough cash: stock and allowance decide, walletLimited false', () => {
+    const r = computeAmounts({ stock: 640, price: 15, bought: 20, wallet: 250000 });
+    assert.equal(r.canBuy, 80);
+    assert.equal(r.walletLimited, false);
+    assert.equal(r.affordable, 16666);
+    // Exactly enough is not limited by the wallet either.
+    assert.equal(computeAmounts({ stock: 640, price: 15, bought: 20, wallet: 1200 }).walletLimited, false);
+  });
+  test('wallet below one item: nothing to buy', () => {
+    const r = computeAmounts({ stock: 640, price: 15, bought: 0, wallet: 14 });
+    assert.equal(r.canBuy, 0);
+    assert.equal(r.affordable, 0);
+    assert.equal(r.totalCost, 0);
+    assert.equal(r.walletLimited, true);
+  });
+  test('wallet 0 with no stock is not called wallet-limited', () => {
+    const r = computeAmounts({ stock: 0, price: 15, bought: 0, wallet: 0 });
+    assert.equal(r.canBuy, 0);
+    assert.equal(r.walletLimited, false);
+  });
+  test('price unknown: the wallet is ignored', () => {
+    const r = computeAmounts({ stock: 7, price: null, bought: 0, wallet: 3 });
+    assert.equal(r.canBuy, 7);
+    assert.equal(r.affordable, null);
+    assert.equal(r.walletLimited, false);
+    assert.equal(r.totalCost, null);
+  });
+  test('no wallet: exactly the result without one', () => {
+    for (const wallet of [null, undefined, NaN, 'x']) {
+      assert.deepEqual(computeAmounts({ stock: 640, price: 15, bought: 20, wallet }), computeAmounts({ stock: 640, price: 15, bought: 20 }));
+    }
+  });
+  test('never negative', () => {
+    const r = computeAmounts({ stock: 5, price: 10, bought: 130, wallet: -50 });
+    assert.equal(r.canBuy, 0);
+    assert.equal(r.affordable, null);
+  });
+});

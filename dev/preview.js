@@ -42,6 +42,8 @@ const ACCESS = {
   'Full Access': { level: 4, user: [...MINIMAL_USER, 'money', 'log'] },
 };
 let fakeAccess = sessionStorage.getItem('preview.access') || 'Full Access';
+// Fake wallet for the combined /v2/user?selections=basic,money call, kept for this browser tab only.
+let fakeWallet = Number(sessionStorage.getItem('preview.wallet') || 250000);
 const keyInfoReply = () => ({
   info: {
     selections: { user: ACCESS[fakeAccess].user, torn: ['cityshops', 'items', 'timestamp'], market: [] },
@@ -60,6 +62,19 @@ async function fakeRequest(url, headers) {
   const auth = headers && headers.Authorization ? headers.Authorization.slice(0, 11) + '…' : 'none';
   log('GET ' + url.replace('https://api.torn.com', '') + ' (auth: ' + auth + ')');
   await new Promise((r) => setTimeout(r, 300));
+  // Combined status call: /v2/user?selections=basic,money,... Code 16 when the fake key can't
+  // read a part (money needs Limited or Full), as Torn does for the whole call.
+  if (url.startsWith('https://api.torn.com/v2/user?')) {
+    const selections = (new URL(url).searchParams.get('selections') || '').split(',');
+    if (selections.some((s) => !ACCESS[fakeAccess].user.includes(s))) {
+      return { status: 200, text: JSON.stringify({ error: { code: 16, error: 'Access level of this key is not high enough' } }) };
+    }
+    const body = { profile: { id: 1, name: 'Preview', level: 1, gender: 'Enby', status: fakeStatus } };
+    if (selections.includes('money')) {
+      body.money = { points: 0, wallet: fakeWallet, company: 0, vault: 0, cayman_bank: 0, city_bank: null, faction: null, daily_networth: fakeWallet };
+    }
+    return { status: 200, text: JSON.stringify(body) };
+  }
   if (url.includes('/v2/user/basic')) {
     return { status: 200, text: JSON.stringify({ profile: { id: 1, name: 'Preview', level: 1, gender: 'Enby', status: fakeStatus } }) };
   }
@@ -166,6 +181,14 @@ for (const b of document.querySelectorAll('[data-access]')) {
     localStorage.removeItem(GM_PREFIX + 'keyInfo');
     window.tssmApp.actions.retryLog();
     log('Fake key: ' + fakeAccess + '; key info read within 5 s');
+    checkNow();
+  });
+}
+for (const b of document.querySelectorAll('[data-wallet]')) {
+  b.addEventListener('click', () => {
+    fakeWallet = Number(b.getAttribute('data-wallet'));
+    sessionStorage.setItem('preview.wallet', String(fakeWallet));
+    log('Fake wallet: $' + fakeWallet.toLocaleString('en-US') + '; read with the status within 5 s');
     checkNow();
   });
 }
