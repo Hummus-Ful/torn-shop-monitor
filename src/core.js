@@ -134,7 +134,15 @@ export function computeAmounts({ stock, price, bought, limit = DAILY_LIMIT, wall
     canBuy = Math.min(byStock, affordable);
   }
   const totalCost = isNum(price) ? canBuy * price : null;
-  return { remaining, canBuy, totalCost, walletLimited: affordable !== null && affordable < byStock, affordable };
+  // fullCount/fullCost: what stock and allowance allow, before the wallet cap. walletShort: how
+  // much more cash buys all of it (0 when the wallet is enough; null without a usable price).
+  const fullCost = isNum(price) ? byStock * price : null;
+  return {
+    remaining, canBuy, totalCost,
+    walletLimited: affordable !== null && affordable < byStock, affordable,
+    fullCount: byStock, fullCost,
+    walletShort: affordable !== null ? Math.max(0, fullCost - wallet) : null,
+  };
 }
 
 // ---------------------------------------------------------------------------

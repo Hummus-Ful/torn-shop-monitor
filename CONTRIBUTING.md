@@ -395,6 +395,13 @@ joins them into one file and removes the `import`/`export` lines.
     tab shows it. Vault, bank, points, faction and networth are dropped when parsing.
   - The wallet never blocks or delays an alert: the user can take cash out of the bank. It is used
     only when read in the last 5 minutes (`WALLET_FRESH_MS`); older, it counts as unknown.
+  - The Wallet line is compared with the cost of everything stock and allowance allow
+    (`fullCost = min(stock, allowance left) x price`), not with the whole allowance, so 5 in stock
+    with 80 left never asks for cash that can't be spent. Enough: green (`tssm-ok`)
+    "$250,000 · enough for all 80". Not enough: red (`tssm-warn`) "$1,000 · add $200
+    for all 80" (`walletShort`). Nothing to buy (no stock, 100 of 100) or no price: the plain
+    amount, no colour. With several items each row is checked against the whole wallet, as they
+    are bought one at a time.
   - Fallback: if the combined call answers code 16 (confirmed live for a Public key: the whole
     call fails, no partial body) or comes back without `profile.status`, the tracker retries once
     with `/v2/user/basic`, counts that retry in "API calls, last 60 s", and asks basic only

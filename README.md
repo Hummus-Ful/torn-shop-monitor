@@ -69,7 +69,8 @@ stock again. Buying stays manual, in line with Torn's rules.
 - **Restock alerts.** When a watched item goes from sold out to in stock, a popup shows the stock,
   the price, how many you can still buy today, the total cost and a **Go to shop** button. With a
   Limited (or Full) key it also shows your wallet and how many you can afford with the cash on
-  hand.
+  hand: in green when it is enough for everything you can buy ("enough for all 80"), in red with
+  the amount to add when it isn't ("add $200 for all 80").
 - **Snooze or dismiss.** Snooze an item for 10 minutes, or dismiss it for the day (quiet until
   00:00 TCT).
 - **Daily purchase counter.** Counts today's city shop purchases (100 a day across all shops)

@@ -195,6 +195,8 @@ export function buildAlertRows({ alert, items, snapshot, bought = 0, now, wallet
       remaining: amounts.remaining,
       walletLimited: amounts.walletLimited === true,
       affordable: amounts.affordable === undefined ? null : amounts.affordable,
+      fullCount: amounts.fullCount === undefined ? amounts.canBuy : amounts.fullCount, // before the wallet cap
+      walletShort: amounts.walletShort === undefined ? null : amounts.walletShort,
       link: shopLink(shopId),
       linkLabel: 'Go to ' + base.shopName,
     });
@@ -446,6 +448,26 @@ function canBuyNote(vm, r) {
   return '';
 }
 
+// The Wallet line: green "$250,000 \u00b7 enough for all 80" when the wallet buys everything stock
+// and allowance allow, red "$1,000 \u00b7 add $200 for all 80" when it doesn't. Plain amount when
+// there is nothing to buy or no price; no line at all without a (fresh) wallet.
+function walletLine(vm, r) {
+  if (vm.wallet === null || vm.wallet === undefined) return '';
+  let text = formatMoney(vm.wallet);
+  let cls = '';
+  if (r.walletShort !== null && r.walletShort !== undefined && r.fullCount > 0) {
+    const all = 'for all ' + formatNumber(r.fullCount);
+    if (r.walletShort > 0) {
+      text += ' \u00b7 add ' + formatMoney(r.walletShort) + ' ' + all;
+      cls = 'tssm-warn';
+    } else {
+      text += ' \u00b7 enough ' + all;
+      cls = 'tssm-ok';
+    }
+  }
+  return '<dt>Wallet</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(text) + '</dd>';
+}
+
 export function renderPopup(vm) {
   if (!vm.rows.length) return '';
   let html =
@@ -460,7 +482,7 @@ export function renderPopup(vm) {
       '<dt>Price each</dt><dd>' + esc(formatMoney(r.price)) + '</dd>' +
       '<dt>You can buy now</dt><dd>' + esc(formatNumber(r.canBuy) + canBuyNote(vm, r)) + '</dd>' +
       '<dt>Total cost</dt><dd>' + esc(formatMoney(r.totalCost)) + '</dd>' +
-      (vm.wallet !== null && vm.wallet !== undefined ? '<dt>Wallet</dt><dd>' + esc(formatMoney(vm.wallet)) + '</dd>' : '') +
+      walletLine(vm, r) +
       '<dt>Allowance left</dt><dd>' + esc(r.remaining) + ' of ' + DAILY_LIMIT + '</dd>' +
       '</dl>' +
       '<div class="tssm-row">' +
