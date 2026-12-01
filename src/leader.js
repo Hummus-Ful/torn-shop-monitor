@@ -136,10 +136,10 @@ export function createPoller(opts) {
   let timer = null;
 
   function idleReason(settings) {
+    if (!hasKey()) return 'noKey'; // first: nothing else matters without a key
     if (settings.paused) return 'paused';
     if (limitReached()) return 'limitReached';
     if (!hasActiveWatch(settings.watchList)) return 'idle';
-    if (!hasKey()) return 'noKey';
     return null;
   }
 

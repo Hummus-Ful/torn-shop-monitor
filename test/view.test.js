@@ -341,6 +341,7 @@ describe('styles', () => {
     assert.deepEqual(pill({ status: 'idle' }), ['paused', 'Paused: nothing watched']);
     assert.deepEqual(pill({ status: 'away' }, { travel: traveling, snoozed: 1 }), ['paused', 'Paused: Traveling']);
     assert.deepEqual(pill({ status: 'ok' }, { travel: traveling }), ['paused', 'Paused: Traveling'], 'away before the next check notices');
+    assert.deepEqual(pill({ status: 'noKey' }, { travel: traveling }), ['paused', 'Paused: no API key'], 'no key comes before away');
     assert.deepEqual(pill({ status: 'away' }), ['ok', 'OK'], 'away just ended');
     assert.deepEqual(pill({ status: 'Network error' }, { snoozed: 1 }), ['retrying', 'Retrying']);
     assert.deepEqual(pill({ status: 'Torn rate limit hit' }), ['retrying', 'Retrying']);

@@ -245,7 +245,7 @@ export function buildStatus({ state, now, leader, travel, platform, snoozed = 0 
 
 // The header pill: the script's state in one word or two. First match wins:
 //   Stopped (salmon)  - stopped until the user acts (key rejected or unusable)
-//   Paused (yellow)   - paused by hand, daily limit, not "Okay" in Torn (Traveling...), no key,
+//   Paused (yellow)   - no key, not "Okay" in Torn (Traveling...), paused by hand, daily limit,
 //                       nothing watched
 //   Retrying (yellow) - a check failed; the next one is planned (backoff or a fixed wait)
 //   Snoozed (yellow)  - running, and at least one watched item is snoozed
@@ -261,7 +261,7 @@ const RUNNING_STATUSES = ['ok', 'checking', 'away'];
 
 function scriptPill(st, away, snoozed) {
   if (st.stopped) return { code: 'stopped', label: 'Stopped' };
-  if (away) return { code: 'paused', label: 'Paused: ' + (away.state || 'away') };
+  if (away && st.status !== 'noKey') return { code: 'paused', label: 'Paused: ' + (away.state || 'away') };
   if (PAUSED_LABELS[st.status]) return { code: 'paused', label: PAUSED_LABELS[st.status] };
   if (!st.status) return { code: 'starting', label: 'Starting' };
   if (!RUNNING_STATUSES.includes(st.status)) return { code: 'retrying', label: 'Retrying' };
