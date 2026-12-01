@@ -1,4 +1,4 @@
-// Builds dist/torn-shop-monitor.user.js from src/ (no packages).
+// Builds dist/torn-shop-monitor.user.js and its UAT copy dist/torn-shop-monitor-uat.user.js from src/ (no packages).
 //
 // A tiny module bundler: each src file becomes a function scope that returns its exports,
 // and `import { a, b as c } from './x.js'` becomes `const { a, b: c } = <module x>`.
@@ -16,6 +16,9 @@ import { dirname, join } from 'node:path';
 const root = dirname(fileURLToPath(import.meta.url));
 export const SRC_DIR = join(root, 'src');
 export const OUT_FILE = join(root, 'dist', 'torn-shop-monitor.user.js');
+export const UAT_OUT_FILE = join(root, 'dist', 'torn-shop-monitor-uat.user.js');
+export const PROD_NAME = 'Torn Shop Stock Monitor';
+export const UAT_NAME = PROD_NAME + ' ***UAT***';
 const ENTRY = 'main';
 const HEADER = 'header';
 // Written in pieces so this file never contains the placeholder itself.
@@ -118,6 +121,13 @@ export function checkOutput(code) {
   return code;
 }
 
+// The UAT copy is the same code with only the @name changed, so it installs next to the real script.
+export function makeUat(code) {
+  const line = '// @name         ' + PROD_NAME;
+  if (!code.split('\n').includes(line)) throw new BuildError('Cannot find the @name line to rename for the UAT build');
+  return code.replace(line, () => '// @name         ' + UAT_NAME);
+}
+
 // Reads src/ and package.json, returns { code, version, modules }.
 export function buildUserscript(srcDir = SRC_DIR) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -151,10 +161,12 @@ export function buildUserscript(srcDir = SRC_DIR) {
 function main() {
   const { code, version, modules } = buildUserscript();
   mkdirSync(dirname(OUT_FILE), { recursive: true });
-  const tmp = OUT_FILE + '.tmp';
-  writeFileSync(tmp, code, 'utf8');
-  renameSync(tmp, OUT_FILE);
-  console.log('Built dist/torn-shop-monitor.user.js v' + version + ' (' + modules.length + ' modules, ' + Math.round(code.length / 1024) + ' KB): ' + modules.join(' > '));
+  for (const [file, text] of [[OUT_FILE, code], [UAT_OUT_FILE, makeUat(code)]]) {
+    const tmp = file + '.tmp';
+    writeFileSync(tmp, text, 'utf8');
+    renameSync(tmp, file);
+  }
+  console.log('Built dist/torn-shop-monitor.user.js and dist/torn-shop-monitor-uat.user.js v' + version + ' (' + modules.length + ' modules, ' + Math.round(code.length / 1024) + ' KB): ' + modules.join(' > '));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
