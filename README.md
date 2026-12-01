@@ -160,8 +160,8 @@ are kept. In Torn PDA, update the script from its Userscripts settings.
 **Open the panel** with the **Shop Monitor** row in Torn's Areas menu (or the mobile menu). The
 side menu has five sections: **Status**, **Watch list**, **Today**, **Options** and **API key**.
 The header shows the **Script status**: **OK** (green) while it is checking normally, **Snoozed**
-(yellow) while an item is snoozed, **Paused** (yellow: paused by hand, daily limit reached,
-travelling or in hospital, no API key, nothing watched), **Retrying** (yellow: a check failed and
+(yellow) while an item is snoozed, **Paused** (yellow: no API key, travelling or in hospital,
+paused by hand, daily limit reached, nothing watched), **Retrying** (yellow: a check failed and
 will be tried again) or **Stopped** (red: the key needs fixing, then Resume). Hover it for the
 full status. On phones the panel is full screen.
 

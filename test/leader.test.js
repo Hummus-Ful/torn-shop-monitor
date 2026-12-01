@@ -203,6 +203,19 @@ describe('poller', () => {
     assert.equal(a.shared.get().status, 'noKey');
   });
 
+  test('no key comes before every other idle reason', async () => {
+    const cases = [{}, { paused: true }, { watchList: [] }, { watchList: [{ ...WATCH[0], enabled: false }] }];
+    for (const c of cases) {
+      const world = makeWorld(okResponse);
+      Object.assign(world.settings, c);
+      world.key = '';
+      const a = makeTab('A', world);
+      await a.poller.start();
+      assert.equal(a.shared.get().status, 'noKey', JSON.stringify(c));
+      assert.equal(world.calls.length, 0);
+    }
+  });
+
   test('unpausing resumes checks', async () => {
     const world = makeWorld(okResponse);
     world.settings.paused = true;
