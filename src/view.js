@@ -422,10 +422,11 @@ function walletOption(o) {
 
 // What each key level lets the script do, shown at the bottom of the API key tab.
 const KEY_LEVELS_TABLE =
+  '<p class="tssm-muted">Which features each API key level unlocks. A lower level still gets stock alerts; you count purchases by hand.</p>' +
   '<table class="tssm-levels"><thead><tr><th>Feature</th><th>Public / Minimal</th><th>Limited</th><th>Full</th></tr></thead><tbody>' +
-  '<tr><td>Stock alerts and travel pause</td><td>V</td><td>V</td><td>V</td></tr>' +
-  '<tr><td>Wallet shown in the alert</td><td></td><td>V</td><td>V</td></tr>' +
-  '<tr><td>Auto-count purchases and stop alerts at the daily allowance</td><td></td><td></td><td>V</td></tr>' +
+  '<tr><td>Alerts when items are in stock. Pauses while you\u2019re travelling, abroad, in hospital or in jail</td><td>V</td><td>V</td><td>V</td></tr>' +
+  '<tr><td>Shows in the alert if you have enough cash to buy the stock, and how many you can afford</td><td></td><td>V</td><td>V</td></tr>' +
+  '<tr><td>Counts what you bought today from your Torn activity log and stops alerting once the daily limit is reached</td><td></td><td></td><td>V</td></tr>' +
   '</tbody></table>';
 
 export function renderKey(k) {
@@ -580,8 +581,8 @@ export const STYLES = `
 #tssm-root .tssm-buys { margin: 6px 0; padding-left: 20px; }
 #tssm-root .tssm-warn { color: var(--tssm-warn); }
 #tssm-root .tssm-ok { color: var(--tssm-ok); }
-#tssm-root .tssm-levels { border-collapse: collapse; width: 100%; margin-top: 16px; font-size: 13px; }
-#tssm-root .tssm-levels th, #tssm-root .tssm-levels td { border: 1px solid var(--tssm-line); padding: 6px 8px; text-align: center; }
+#tssm-root .tssm-levels { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 13px; color: var(--tssm-fg); }
+#tssm-root .tssm-levels th, #tssm-root .tssm-levels td { border: 1px solid var(--tssm-line); padding: 6px 8px; text-align: center; color: var(--tssm-fg); background: transparent; }
 #tssm-root .tssm-levels th:first-child, #tssm-root .tssm-levels td:first-child { text-align: left; }
 #tssm-root .tssm-tiles { list-style: none; margin: 6px 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 #tssm-root .tssm-tiles .tssm-item { border: 1px solid var(--tssm-line); border-radius: 14px; background: var(--tssm-card); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
