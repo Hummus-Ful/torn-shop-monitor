@@ -5,6 +5,7 @@ import { createPlatform } from '../src/platform.js';
 import { createApiClient } from '../src/api.js';
 import { STATE_KEY } from '../src/leader.js';
 import { PURCHASES_KEY } from '../src/purchases.js';
+import { MARKET_KEY } from '../src/market.js';
 
 const PREVIEW_KEY = 'PreviewKey000001'; // made up
 const GM_PREFIX = 'preview.gm.';
@@ -28,6 +29,15 @@ if (gmGet('apiKey', null) === null) {
 let glue = Number(sessionStorage.getItem('preview.glue') || 0);
 let nextReply = null;
 let nextLogReply = null;
+let nextMarketReply = null;
+// { name, price } of an item from the cityshops fixture, or null.
+function fixtureItem(id) {
+  for (const shop of fixture.cityshops) {
+    const it = shop.items.find((i) => i.id === id);
+    if (it) return { name: it.name, price: it.price };
+  }
+  return null;
+}
 // Fake purchase log, newest first, kept for this browser tab only.
 const buys = JSON.parse(sessionStorage.getItem('preview.buys') || '[]');
 // Fake user status for /v2/user/basic, kept for this browser tab only.
@@ -86,6 +96,22 @@ async function fakeRequest(url, headers) {
   }
   if (url.includes('/v2/key/info')) {
     return { status: 200, text: JSON.stringify(keyInfoReply()) };
+  }
+  // Market values: /v2/torn/{ids}/items. market_price is twice the shop price from the fixture
+  // (unknown items: 1000); Glue (1318) is untradable so that case shows too.
+  const itemsMatch = url.match(/\/v2\/torn\/([\d,]+)\/items$/);
+  if (itemsMatch) {
+    const marketReply = nextMarketReply;
+    nextMarketReply = null;
+    if (typeof marketReply === 'number') return { status: 200, text: JSON.stringify({ error: { code: marketReply, error: 'Simulated error ' + marketReply } }) };
+    const items = itemsMatch[1].split(',').map(Number).map((id) => {
+      const known = fixtureItem(id);
+      return {
+        id, name: known ? known.name : 'Item ' + id, is_tradable: id !== 1318,
+        value: { shops: [], market_price: id === 1318 ? 0 : (known ? known.price * 2 : 1000) },
+      };
+    });
+    return { status: 200, text: JSON.stringify({ items }) };
   }
   const reply = nextReply;
   nextReply = null;
@@ -212,6 +238,15 @@ document.getElementById('buy10').addEventListener('click', () => {
   log('Fake log: bought 10 Glue; log read within 5 s');
   readLogNow();
 });
+// The market values are read hourly: forget the last read so the next tick reads them.
+function readMarketNow() {
+  const m = JSON.parse(localStorage.getItem(MARKET_KEY) || '{}');
+  m.readAt = null;
+  m.nextTryAt = null;
+  localStorage.setItem(MARKET_KEY, JSON.stringify(m));
+}
+document.getElementById('market-now').addEventListener('click', () => (readMarketNow(), log('Market values read within 5 s')));
+document.getElementById('market17').addEventListener('click', () => ((nextMarketReply = 17), log('Next market reply: code 17'), readMarketNow()));
 document.getElementById('log16').addEventListener('click', () => ((nextLogReply = 16), log('Next log reply: code 16'), readLogNow()));
 document.getElementById('dark').addEventListener('click', () => document.body.classList.toggle('dark-mode'));
 document.getElementById('redraw').addEventListener('click', () => (renderFakeSidebar(), log('Fake sidebar redrawn (like a React re-render)')));

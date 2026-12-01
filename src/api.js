@@ -1,4 +1,4 @@
-// Torn API client for /v2/torn/cityshops, the purchase log (/v2/user/log?log=4200), the
+// Torn API client for /v2/torn/cityshops, item market values (/v2/torn/{ids}/items), the purchase log (/v2/user/log?log=4200), the
 // user's status (/v2/user/basic, or /v2/user?selections=basic,... with extras) and the key's access level (/v2/key/info).
 // It gets its `request(url, headers)` function from the platform layer (or a fake in tests),
 // so it never touches the network by itself. The key goes only in the Authorization header.
@@ -6,6 +6,7 @@ import { parseCityShops, isValidKeyFormat, createLogger } from './core.js';
 import { logUrl, parsePurchaseLog } from './purchases.js';
 import { statusUrl, parseUserStatus } from './travel.js';
 import { KEY_INFO_URL, parseKeyInfo } from './keyinfo.js';
+import { itemsUrl, parseItemValues } from './market.js';
 
 export const CITYSHOPS_URL = 'https://api.torn.com/v2/torn/cityshops';
 
@@ -93,6 +94,21 @@ export function createApiClient({ request, getKey, log }) {
     return { ok: true, info: parsed.info };
   }
 
+  // Market value of some items (see market.js). Same result shapes, with `values`.
+  async function fetchItemValues(ids) {
+    const key = getKey();
+    if (!key) return { ok: false, error: { code: 1, kind: 'no-key', message: 'No API key set' } };
+    const r = await getJson(itemsUrl(ids), key);
+    if (!r.ok) return r;
+    const parsed = parseItemValues(r.json);
+    if (!parsed.ok) {
+      const kind = parsed.error.code === null ? 'invalid-response' : 'api';
+      logger.warn('Items API error', parsed.error.code, parsed.error.message);
+      return { ok: false, error: { ...parsed.error, kind } };
+    }
+    return { ok: true, values: parsed.values };
+  }
+
   // Checks a key before it is saved: format first (no call), then exactly one test call. Any
   // valid key can read /v2/key/info, and every key level can read the shop stock.
   // Returns { ok: true, info } or { ok: false, reason: 'format' | 'rejected' | 'unusable' | 'error', error? }.
@@ -108,5 +124,5 @@ export function createApiClient({ request, getKey, log }) {
     return { ok: false, reason: 'error', error: parsed.error };
   }
 
-  return { fetchCityShops, fetchPurchaseLog, fetchStatus, fetchKeyInfo, testKey };
+  return { fetchCityShops, fetchPurchaseLog, fetchStatus, fetchKeyInfo, fetchItemValues, testKey };
 }

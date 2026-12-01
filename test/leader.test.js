@@ -419,3 +419,79 @@ describe('poller', () => {
     }
   });
 });
+
+describe('poller with market values', () => {
+  // Due hourly; counts its reads and reports one call per read (two with `calls: 2`).
+  function fakeMarket(world, calls = 1) {
+    const m = {
+      reads: [],
+      isDue: (now) => !m.reads.length || now - m.reads.at(-1) >= 60 * 60 * 1000,
+      read: async () => (m.reads.push(world.clock.now()), { result: 'read', calls }),
+    };
+    return m;
+  }
+  const marketWorld = (responder = okResponse) => {
+    const world = makeWorld(responder);
+    world.settings.showMarket = true;
+    return world;
+  };
+
+  test('read after a successful stock check, then at most hourly, each request counted', async () => {
+    const world = marketWorld();
+    const market = fakeMarket(world, 2);
+    const a = makeTab('A', world, { market });
+    assert.equal(await a.poller.start(), 'checked');
+    assert.deepEqual(market.reads, [world.clock.now()]);
+    assert.equal(a.statuses.at(-1).callsLastMinute, 3, 'one stock check plus two market calls');
+    await world.clock.advance(59 * 60 * 1000);
+    assert.equal(market.reads.length, 1);
+    await world.clock.advance(60 * 1000);
+    assert.equal(market.reads.length, 2);
+    assert.equal(market.reads[1] - market.reads[0], 60 * 60 * 1000);
+  });
+
+  test('not read while idle, paused, stopped, away, at the daily limit, or with the option off', async () => {
+    const cases = [
+      ['paused', (w) => (w.settings.paused = true), {}],
+      ['nothing watched', (w) => (w.settings.watchList = []), {}],
+      ['no key', (w) => (w.key = ''), {}],
+      ['option off', (w) => (w.settings.showMarket = false), {}],
+      ['stopped', (w) => createSharedState(w.storage).update({ stopped: { reason: 'x', keyProblem: true } }), {}],
+      ['limit', () => {}, { limitReached: () => true }],
+      ['away', () => {}, { travel: { away: () => ({ resumeAt: 0 }), canRead: () => false } }],
+    ];
+    for (const [name, arrange, extra] of cases) {
+      const world = marketWorld();
+      const market = fakeMarket(world);
+      arrange(world);
+      await makeTab('A', world, { market, ...extra }).poller.tick();
+      assert.equal(market.reads.length, 0, name);
+    }
+  });
+
+  test('a check that stops (rejected key) is not followed by a market read', async () => {
+    const world = marketWorld(errResponse(2));
+    const market = fakeMarket(world);
+    assert.equal(await makeTab('A', world, { market }).poller.tick(), 'stopped');
+    assert.equal(market.reads.length, 0);
+  });
+
+  test('a failed market read leaves the stock checks alone', async () => {
+    const world = marketWorld();
+    const market = { isDue: () => true, read: async () => { throw new Error('boom'); } };
+    const a = makeTab('A', world, { market });
+    assert.equal(await a.poller.start(), 'checked');
+    await world.clock.advance(30000);
+    assert.equal(world.calls.length, 2);
+    assert.equal(a.shared.get().stopped, null);
+    assert.equal(a.shared.get().failCount, 0);
+  });
+
+  test('followers never read', async () => {
+    const world = marketWorld();
+    const market = fakeMarket(world);
+    await makeTab('A', world).poller.tick();
+    await makeTab('B', world, { market }).poller.tick();
+    assert.equal(market.reads.length, 0);
+  });
+});

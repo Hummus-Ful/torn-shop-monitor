@@ -109,7 +109,7 @@ export function snapshotItems(parsed) {
 // opts = {
 //   lock, shared, api,                 // createLeaderLock, createSharedState, createApiClient
 //   clock: { now, setInterval, clearInterval },
-//   getSettings: () => ({ intervalSec, paused, watchList }),
+//   getSettings: () => ({ intervalSec, paused, watchList, showMarket }),
 //   hasKey: () => boolean,
 //   onResult(parsed, fetchedAt),       // leader only, after a successful check
 //   onStatus(status),                  // every tick, every tab
@@ -122,6 +122,9 @@ export function snapshotItems(parsed) {
 //   keyInfo,                           // optional { isDue(now), read() }: the leader reads the
 //                                      // key's access level when due, before the shop check;
 //                                      // never while idle, stopped or away
+//   market,                            // optional createMarketTracker: when settings.showMarket is
+//                                      // on, the leader reads market values when due (hourly),
+//                                      // after the stock check; never while idle, stopped or away
 //   limitReached: () => boolean,       // optional: today's 100 items are bought (from the log
 //                                      // or set by hand); no shop checks or log reads until it
 //                                      // turns false (00:00 TCT, or the count set below 100)
@@ -135,7 +138,9 @@ export function createPoller(opts) {
   const purchases = opts.purchases || null;
   const travel = opts.travel || null;
   const keyInfo = opts.keyInfo || null;
+  const market = opts.market || null;
   let inFlight = false;
+  let marketInFlight = false;
   let keyInfoInFlight = false;
   let logInFlight = false;
   let timer = null;
@@ -181,6 +186,10 @@ export function createPoller(opts) {
       const away = travel && travel.away();
       if (purchases && !idle && !st.stopped && !away && !logInFlight && purchases.isDue(clock.now())) {
         await readLog();
+        st = shared.get();
+      }
+      if (market && settings.showMarket && !idle && !st.stopped && !(travel && travel.away()) && !marketInFlight && market.isDue(clock.now())) {
+        await readMarket();
         st = shared.get();
       }
     }
@@ -267,6 +276,29 @@ export function createPoller(opts) {
       return await purchases.read();
     } finally {
       logInFlight = false;
+    }
+  }
+
+  // One market value read (normally one call; one per 100 watched items), each call counted in
+  // the calls of the last 60 s. A failure changes nothing else: stock checks carry on.
+  async function readMarket() {
+    marketInFlight = true;
+    try {
+      let r;
+      try {
+        r = await market.read();
+      } catch {
+        r = null;
+      }
+      const n = r && isNum(r.calls) ? r.calls : 0;
+      if (n > 0) {
+        let calls = shared.get().calls;
+        for (let i = 0; i < n; i++) calls = recordCall(calls, clock.now());
+        shared.update({ calls });
+      }
+      return r;
+    } finally {
+      marketInFlight = false;
     }
   }
 

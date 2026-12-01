@@ -63,6 +63,13 @@ daily_networth }` with `wallet` a plain integer of dollars. The key needs the le
 demanding part (money: Limited); if it is too low, the whole call fails with code 16 (confirmed
 live with a Public key). The script uses this for the wallet in the alert (plan 04).
 
+`GET https://api.torn.com/v2/torn/{ids}/items` (Public key; `ids` one item ID or a
+comma-separated list) returns `items[]` with, among others, `id`, `name`, `is_tradable` and
+`value.market_price` (Torn's "Market value"; `0` for items that don't trade) (Torn OpenAPI spec
+v6.22.0). The script reads only those fields, for the watched items, once an hour (plan 05).
+`value.vendor`, `value.buy_price` and `value.sell_price` are deprecated and removed on
+2027-01-01; the script never uses them.
+
 Two points from the sample that shape the design:
 
 - **Items at 0 still appear.** Glue shows `"current": 0`. So the response seems to list what each shop offers right now, including sold-out items. Cyber Force, Pawn Shop and Recycling Center come back with an empty `items` list. The user says some items and shops are missing; the catalog below handles that.

@@ -167,6 +167,17 @@ export function currentCount(stored, nowMs) {
   return { day: today, bought: Math.min(DAILY_LIMIT, Math.max(0, Math.floor(stored.bought))) };
 }
 
+// 1200 -> '1,200', -1500 -> '-1,500', anything not a finite number -> '?'.
+export function formatNumber(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '?';
+  const s = String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return (n < 0 ? '-' : '') + s;
+}
+
+export function formatMoney(n) {
+  return typeof n === 'number' && Number.isFinite(n) ? '$' + formatNumber(n) : '?';
+}
+
 export function formatDuration(ms) {
   const totalMin = Math.max(0, Math.ceil(ms / 60000));
   const h = Math.floor(totalMin / 60);

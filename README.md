@@ -71,6 +71,9 @@ stock again. Buying stays manual, in line with Torn's rules.
   Limited (or Full) key it also shows your wallet and how many you can afford with the cash on
   hand: in green when it is enough for everything you can buy ("enough for all 80"), in red with
   the amount to add when it isn't ("add $200 for all 80").
+- **Market value.** Watched items show Torn's market value next to the shop price, with the
+  gain or loss per item ("Market $4,950 · +$2,450 each"), in the watch
+  list and in the alert popup. One extra API call an hour; it can be switched off in Options.
 - **Snooze or dismiss.** Snooze an item for 10 minutes, or dismiss it for the day (quiet until
   00:00 TCT).
 - **Daily purchase counter.** Counts today's city shop purchases (100 a day across all shops)
@@ -92,10 +95,12 @@ stock again. Buying stays manual, in line with Torn's rules.
   key, its default one or a dedicated one you set; the script does not store it).
 - It is sent only to `api.torn.com`, in the `Authorization` header, never in a URL, and never
   shared between tabs.
-- The script calls only four Torn API endpoints: `/v2/torn/cityshops` (shop stock),
+- The script calls only five Torn API endpoints: `/v2/torn/cityshops` (shop stock),
   `/v2/user/basic` (your status: Okay, flying, abroad, ...), `/v2/user/log?log=4200` (today's
-  shop purchases) and `/v2/key/info` (what the key is allowed to read; checked when a key is
-  saved and once a day). Nothing is sent anywhere else.
+  shop purchases), `/v2/key/info` (what the key is allowed to read; checked when a key is
+  saved and once a day) and `/v2/torn/{ids}/items` (the market value of your watched items, once
+  an hour, any key level including Public; off with **Show market value**). Nothing is sent
+  anywhere else.
 - When **Show how many you can afford** is on (the default) and the key can read money, the
   status call becomes `/v2/user?selections=basic,money`: the same one call, now with your wallet.
   Only the wallet amount is kept (in the browser, so every Torn tab shows it); the bank, vault,

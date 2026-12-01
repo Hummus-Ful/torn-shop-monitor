@@ -14,6 +14,8 @@
 // until 00:00 TCT, or until the count is set below 100 by hand.
 // The leader also reads the key's access level (once per key, then daily), so the log is never
 // read with a key that can't read it, and the API key section says what the key can do.
+// With the "Show market value" option on, the leader reads Torn's market value of the watched
+// items once an hour (one call), shown in the watch list and the popup.
 import {
   decideAlerts, snoozeRecord, dismissRecord, keepUserHolds, mergeCatalog, currentCount, dayKey, clampInterval,
   isValidKeyFormat, maskKey, maskSecrets, createLogger, itemKey, recordCall, DAILY_LIMIT, DEFAULT_INTERVAL_SEC,
@@ -25,6 +27,7 @@ import { createLeaderLock, createSharedState, createPoller, LOCK_STALE_MS } from
 import { createPurchaseTracker } from './purchases.js';
 import { createTravelTracker } from './travel.js';
 import { createKeyInfoTracker, capabilities, describeAccess } from './keyinfo.js';
+import { createMarketTracker } from './market.js';
 import { buildStatus, buildToday, buildAlertRows, updateWatchList, parseBoughtInput, formatNumber } from './view.js';
 import { createUi } from './ui.js';
 
@@ -47,6 +50,7 @@ export function readSettings(S) {
     notify: S.get('notify', false) === true,
     alertOnLoad: S.get('alertOnLoad', true) !== false,
     useWallet: S.get('useWallet', true) !== false,
+    showMarket: S.get('showMarket', true) !== false,
     watchList: Array.isArray(wl) ? wl.filter(validEntry) : [],
   };
 }
@@ -167,6 +171,17 @@ export function createApp(deps) {
     : null);
   const isTravelling = () => !!(travel && travel.away());
 
+  // Market values of the switched-on watched items, read hourly by the leader (see market.js).
+  // Needs an API client that can read them; the dev preview's fake one may not.
+  const market = typeof api.fetchItemValues === 'function'
+    ? createMarketTracker({
+      storage, api, clock,
+      watchedIds: () => readSettings(S).watchList.filter((e) => e.enabled !== false).map((e) => e.itemId),
+    })
+    : null;
+  // { [itemId]: { market, tradable } } for the views, or null when the option is off.
+  const marketValues = (settings) => (settings.showMarket && market ? market.values() : null);
+
   function setAlertKeys(fn) {
     const alert = readJson(storage, ALERT_KEY);
     if (!alert) return;
@@ -268,6 +283,7 @@ export function createApp(deps) {
     const popup = buildAlertRows({
       alert: readJson(storage, ALERT_KEY), items, snapshot: st.snapshot || null, bought: today.bought, now,
       wallet: travel ? walletFrom(travel.extra()) : null,
+      market: marketValues(settings),
     });
     const alertIsNew = popup.rows.length > 0 && popup.id !== lastAlertId;
     if (popup.rows.length) lastAlertId = popup.id;
@@ -279,7 +295,7 @@ export function createApp(deps) {
       today,
       options: { ...settings, canNotify: !!platform.notify, canReadMoney: keyCapabilities().money },
       key: keyView(),
-      watch: { items, watchList: settings.watchList, snapshot: st.snapshot || null, bought: today.bought },
+      watch: { items, watchList: settings.watchList, snapshot: st.snapshot || null, bought: today.bought, market: marketValues(settings) },
       popup,
       alertIsNew,
     };
@@ -339,7 +355,7 @@ export function createApp(deps) {
     },
     setOption(name, value) {
       if (name === 'intervalSec') S.set('intervalSec', clampInterval(Number(value)));
-      else if (['paused', 'sound', 'notify', 'alertOnLoad', 'useWallet'].includes(name)) S.set(name, !!value);
+      else if (['paused', 'sound', 'notify', 'alertOnLoad', 'useWallet', 'showMarket'].includes(name)) S.set(name, !!value);
       refresh();
     },
     async saveKey(input) {
@@ -364,6 +380,7 @@ export function createApp(deps) {
         poller.resume();
         if (purchases) purchases.reset();
         if (travel) travel.reset();
+        if (market) market.reset();
         setKeyMessage('Key saved. Checking starts within a few seconds.', true, k);
       } else if (r.reason === 'rejected') {
         setKeyMessage('Torn rejected this key. It was not saved.', false, k);
@@ -385,6 +402,7 @@ export function createApp(deps) {
       if (keyInfo) keyInfo.reset();
       if (purchases) purchases.reset();
       if (travel) travel.reset();
+      if (market) market.reset();
       refresh();
     },
     refresh: () => refresh(),
@@ -404,6 +422,7 @@ export function createApp(deps) {
     travel,
     onAway,
     keyInfo: leaderKeyInfo,
+    market,
     // The stored count is per TCT day, so this turns false by itself at 00:00 TCT.
     limitReached: () => boughtToday() === DAILY_LIMIT,
     onStatus: (s) => {
