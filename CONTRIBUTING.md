@@ -371,6 +371,16 @@ joins them into one file and removes the `import`/`export` lines.
   license, so only the approach was used, no code). Unlike it, we don't copy the Home row's
   `active` class, which made its entry look like the current page.
 
+- **Key levels table.** The API key tab shows what each key level unlocks (`KEY_LEVELS_TABLE` in
+  `src/view.js`). The same table is in README.md and docs/greasyfork.md; change all three
+  together, and the wording follows `capabilities()` in `src/keyinfo.js`.
+
+  | Feature | Public / Minimal | Limited | Full |
+  |---|:---:|:---:|:---:|
+  | Alerts when items are in stock. Pauses while you're travelling, abroad, in hospital or in jail | V | V | V |
+  | Shows in the alert if you have enough cash to buy the stock, and how many you can afford | | V | V |
+  | Counts what you bought today from your Torn activity log and stops alerting once the daily limit is reached | | | V |
+
 - **Key access level from `/v2/key/info`.** Any key can read it, so the script knows up front
   what the key may read and makes no more calls that are bound to fail with code 16.
   - **Save** now tests the key with `/v2/key/info` instead of the shop stock. It is still exactly

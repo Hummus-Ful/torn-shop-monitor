@@ -13,7 +13,14 @@ Torn Shop Stock Monitor checks Torn's city shop stock every 30 seconds and shows
 ## API key
 
 - **Torn PDA:** uses your PDA API key automatically.
-- **Tampermonkey / Violentmonkey:** paste a key in the panel. Use a dedicated key named "Shop Monitor". A **Public** key is enough for stock alerts and travel detection; counting purchases from the activity log needs **Full Access** (otherwise you count by hand).
+- **Tampermonkey / Violentmonkey:** paste a key in the panel. Use a dedicated key named "Shop Monitor". What each key level lets the script do (a lower level still gets stock alerts; you count purchases by hand):
+
+  | Feature | Public / Minimal | Limited | Full |
+  |---|:---:|:---:|:---:|
+  | Alerts when items are in stock. Pauses while you're travelling, abroad, in hospital or in jail | V | V | V |
+  | Shows in the alert if you have enough cash to buy the stock, and how many you can afford | | V | V |
+  | Counts what you bought today from your Torn activity log and stops alerting once the daily limit is reached | | | V |
+
 - The key is stored only in your userscript manager's storage (or comes from Torn PDA), is sent only to api.torn.com in the `Authorization` header (never in a URL), and is never shared between tabs.
 
 ## Data use
