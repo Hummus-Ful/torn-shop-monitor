@@ -72,7 +72,7 @@ stock again. Buying stays manual, in line with Torn's rules.
   hand: in green when it is enough for everything you can buy ("enough for all 80"), in red with
   the amount to add when it isn't ("add $200 for all 80").
 - **Market value.** Watched items show Torn's market value next to the shop price, with the
-  gain or loss per item and as a ratio ("Market $4,950 · +$2,450 each (x2.0)"), in the watch
+  gain or loss per item ("Market $4,950 · +$2,450 each"), in the watch
   list and in the alert popup. One extra API call an hour; it can be switched off in Options.
 - **Snooze or dismiss.** Snooze an item for 10 minutes, or dismiss it for the day (quiet until
   00:00 TCT).

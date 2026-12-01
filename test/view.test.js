@@ -515,11 +515,11 @@ describe('market value', () => {
   test('watched rows show the figures; other rows never do', () => {
     const groups = watched({ 1318: { market: 4950, tradable: true }, 66: { market: 9999, tradable: true } });
     const glue = groups[0].rows[0];
-    assert.equal(glue.marketText, 'Market $4,950 · +$2,450 each (x2.0)');
+    assert.equal(glue.marketText, 'Market $4,950 · +$2,450 each');
     assert.equal(glue.marketLoss, false);
     for (const g of groups.slice(1)) for (const r of g.rows) assert.equal(r.marketText, '', r.key);
     const html = renderWatchList(groups);
-    assert.ok(html.includes(' · <span class="tssm-market tssm-gain">Market $4,950 · +$2,450 each (x2.0)</span></span>'));
+    assert.ok(html.includes(' · <span class="tssm-market tssm-gain">Market $4,950 · +$2,450 each</span></span>'));
     assert.equal(html.split('tssm-market').length - 1, 1);
   });
 
@@ -535,7 +535,7 @@ describe('market value', () => {
   test('a loss is marked tssm-loss; text is escaped', () => {
     const groups = watched({ 1318: { market: 1000, tradable: true } });
     assert.equal(groups[0].rows[0].marketLoss, true);
-    assert.ok(renderWatchList(groups).includes('<span class="tssm-market tssm-loss">Market $1,000 · -$1,500 each (x0.4)</span>'));
+    assert.ok(renderWatchList(groups).includes('<span class="tssm-market tssm-loss">Market $1,000 · -$1,500 each</span>'));
     const evil = renderWatchList([{ id: 'watching', title: 'W', rows: [{ ...groups[0].rows[0], marketText: '<b>x</b>' }] }]);
     assert.ok(!evil.includes('<b>'));
     assert.ok(evil.includes('&lt;b&gt;x&lt;/b&gt;'));
@@ -545,9 +545,9 @@ describe('market value', () => {
     const alert = { id: 'x', keys: [GLUE] };
     const vm = buildAlertRows({ alert, items: ITEMS, snapshot: glueSnap, now: T0, market: { 1318: { market: 4950, tradable: true } } });
     const html = renderPopup(vm);
-    assert.ok(html.includes('<dt>Price each</dt><dd>$2,500</dd><dt>Market value</dt><dd class="tssm-market tssm-gain">$4,950 (+$2,450 each, x2.0)</dd>'), html);
+    assert.ok(html.includes('<dt>Price each</dt><dd>$2,500</dd><dt>Market value</dt><dd class="tssm-market tssm-gain">$4,950 (+$2,450 each)</dd>'), html);
     const loss = renderPopup(buildAlertRows({ alert, items: ITEMS, snapshot: glueSnap, now: T0, market: { 1318: { market: 2000, tradable: true } } }));
-    assert.ok(loss.includes('<dd class="tssm-market tssm-loss">$2,000 (-$500 each, x0.8)</dd>'));
+    assert.ok(loss.includes('<dd class="tssm-market tssm-loss">$2,000 (-$500 each)</dd>'));
     for (const market of [null, {}, { 1318: { market: null, tradable: true } }, { 1318: { market: 4950, tradable: false } }]) {
       assert.ok(!renderPopup(buildAlertRows({ alert, items: ITEMS, snapshot: glueSnap, now: T0, market })).includes('Market value'), JSON.stringify(market));
     }

@@ -2,7 +2,7 @@
 //
 // One call reads every watched item (up to MARKET_BATCH IDs per call), at most once an hour while
 // checking runs, so the watch list and the alert popup can say whether an item is worth the trip:
-// "Market $4,950 \u00b7 +$2,450 each (x2.0)".
+// "Market $4,950 \u00b7 +$2,450 each".
 //
 // Only id, is_tradable and value.market_price are read. The deprecated value fields (Torn removes
 // them on 2027-01-01) are never used; a test checks this file never names them.
@@ -54,21 +54,21 @@ export function parseItemValues(json) {
 // { market, diff, ratio } per item, or null when the shop price or the market value is unknown.
 export function marketFigures(price, market) {
   if (!isNum(price) || !isNum(market) || price <= 0 || market <= 0) return null;
-  return { market, diff: market - price, ratio: market / price };
+  return { market, diff: market - price, ratio: market / price }; // ratio: not shown, kept for a later margin option
 }
 
 const signedMoney = (n) => (n < 0 ? '-' : '+') + formatMoney(Math.abs(n));
 
-// 'Market $4,950 \u00b7 +$2,450 each (x2.0)', or '' without figures.
+// 'Market $4,950 \u00b7 +$2,450 each', or '' without figures.
 export function formatMarket(fig) {
   if (!fig) return '';
-  return 'Market ' + formatMoney(fig.market) + ' \u00b7 ' + signedMoney(fig.diff) + ' each (x' + fig.ratio.toFixed(1) + ')';
+  return 'Market ' + formatMoney(fig.market) + ' \u00b7 ' + signedMoney(fig.diff) + ' each';
 }
 
-// '$4,950 (+$2,450 each, x2.0)' for the popup's Market value line, or '' without figures.
+// '$4,950 (+$2,450 each)' for the popup's Market value line, or '' without figures.
 export function formatMarketShort(fig) {
   if (!fig) return '';
-  return formatMoney(fig.market) + ' (' + signedMoney(fig.diff) + ' each, x' + fig.ratio.toFixed(1) + ')';
+  return formatMoney(fig.market) + ' (' + signedMoney(fig.diff) + ' each)';
 }
 
 function readJson(storage, key) {

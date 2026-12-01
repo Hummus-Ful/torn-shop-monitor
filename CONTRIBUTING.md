@@ -27,7 +27,7 @@ green and open a pull request.
 | 1.2.3 Snooze fix, script status pill | Built, tested; checked in the dev preview. Moving to another Torn page no longer counts as Torn being closed (new `tssm.seen` time), so a snooze or an alert already shown isn't repeated; a running snooze is also kept when Torn really was closed. The header pill shows the script's state instead of the travel status: Stopped (salmon) > Paused (yellow: by hand, daily limit, not Okay in Torn, no key, nothing watched) > Retrying (yellow) > Snoozed (yellow, any watched item snoozed) > OK (green, also during a check) > Starting (grey). Not yet checked on live Torn |
 | Key access level | Built, tested; not yet checked on live Torn. The key's level is read from `/v2/key/info` (on Save and once a day), the API key section shows an **Access** line, and the log isn't read with a key that can't read it. Not released |
 | Wallet in the alert (plan 04) | Built, tested; checked in the dev preview. With a Limited or Full key and the option on, the status call is `/v2/user?selections=basic,money` (no extra calls); the popup shows **Wallet** and caps **You can buy now** by it. Not yet checked on live Torn. Not released |
-| Market value (plan 05) | Built, tested; checked in the dev preview. Watched items show Torn's market value, gain or loss per item and ratio in the watch list and the popup, from `/v2/torn/{ids}/items` (one call an hour for all watched items, any key; option **Show market value**). Not yet checked on live Torn. Not released |
+| Market value (plan 05) | Built, tested; checked in the dev preview. Watched items show Torn's market value and the gain or loss per item in the watch list and the popup, from `/v2/torn/{ids}/items` (one call an hour for all watched items, any key; option **Show market value**). Not yet checked on live Torn. Not released |
 
 ## Install a local build
 
@@ -426,7 +426,7 @@ joins them into one file and removes the `import`/`export` lines.
   - `statusUrl(extras)` and the `extra` part of `parseUserStatus` are the shared foundation for
     plan 08 (travel arrival), which only adds its `travel` selection.
 - **Market value from `/v2/torn/{ids}/items` (plan 05).** The watch list and the popup show
-  Torn's market value next to the shop price: "Market $4,950 · +$2,450 each (x2.0)".
+  Torn's market value next to the shop price: "Market $4,950 · +$2,450 each".
   - One call reads every watched item (comma-separated IDs, at most 100 per call, sorted so the
     URL is stable for Torn's 29 s cache), so watching 1 or 30 items costs the same. The item
     market endpoints (`/v2/market/{id}/itemmarket`, `/itemhistory`) were not used: one call per

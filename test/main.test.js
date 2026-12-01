@@ -1351,9 +1351,9 @@ describe('market value', () => {
     assert.equal(w.marketCalls.length, 1, 'only the leader reads it');
     assert.equal(w.marketCalls[0].url, 'https://api.torn.com/v2/torn/1318/items');
     assert.deepEqual(w.marketCalls[0].headers, { Authorization: 'ApiKey ' + FAKE_KEY });
-    assert.equal(a.ui.last().popup.rows[0].marketText, '$45 (+$30 each, x3.0)');
+    assert.equal(a.ui.last().popup.rows[0].marketText, '$45 (+$30 each)');
     b.app.refresh(); // what a storage event on tssm.market does in tab B
-    assert.equal(glueRow(b).marketText, 'Market $45 · +$30 each (x3.0)');
+    assert.equal(glueRow(b).marketText, 'Market $45 · +$30 each');
     assert.ok(!w.localStorage.dump().includes(FAKE_KEY));
 
     await w.clock.advance(HOUR - 1000);

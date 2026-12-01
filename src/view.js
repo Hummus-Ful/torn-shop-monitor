@@ -95,7 +95,7 @@ function marketValue(market, itemId) {
   return v && typeof v === 'object' ? v : null;
 }
 
-// { marketText, marketLoss } for a watch list row: 'Market $4,950 \u00b7 +$2,450 each (x2.0)',
+// { marketText, marketLoss } for a watch list row: 'Market $4,950 \u00b7 +$2,450 each',
 // 'Not tradable', or '' (option off or no value yet).
 function marketRow(market, itemId, price) {
   const v = marketValue(market, itemId);

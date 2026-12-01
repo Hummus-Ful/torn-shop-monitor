@@ -96,12 +96,12 @@ describe('figures and text', () => {
   test('gain', () => {
     const fig = marketFigures(2500, 4950);
     assert.deepEqual(fig, { market: 4950, diff: 2450, ratio: 1.98 });
-    assert.equal(formatMarket(fig), 'Market $4,950 · +$2,450 each (x2.0)');
-    assert.equal(formatMarketShort(fig), '$4,950 (+$2,450 each, x2.0)');
+    assert.equal(formatMarket(fig), 'Market $4,950 · +$2,450 each');
+    assert.equal(formatMarketShort(fig), '$4,950 (+$2,450 each)');
   });
   test('loss and zero', () => {
-    assert.equal(formatMarket(marketFigures(1000, 700)), 'Market $700 · -$300 each (x0.7)');
-    assert.equal(formatMarket(marketFigures(500, 500)), 'Market $500 · +$0 each (x1.0)');
+    assert.equal(formatMarket(marketFigures(1000, 700)), 'Market $700 · -$300 each');
+    assert.equal(formatMarket(marketFigures(500, 500)), 'Market $500 · +$0 each');
   });
   test('missing values: no figures, no text', () => {
     for (const [p, m] of [[null, 100], [100, null], [0, 100], [100, 0], [-5, 100], [NaN, 100]]) {
@@ -110,9 +110,9 @@ describe('figures and text', () => {
     assert.equal(formatMarket(null), '');
     assert.equal(formatMarketShort(null), '');
   });
-  test('ASCII only apart from the middle dot, and a plain x for the ratio', () => {
+  test('ASCII only apart from the middle dot, and no ratio', () => {
     const text = formatMarket(marketFigures(15, 1234567));
-    assert.equal(text, 'Market $1,234,567 · +$1,234,552 each (x82304.5)');
+    assert.equal(text, 'Market $1,234,567 · +$1,234,552 each');
     assert.match(text.replace('·', ''), /^[\x20-\x7e]+$/);
   });
 });
