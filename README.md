@@ -82,7 +82,9 @@ stock again. Buying stays manual, in line with Torn's rules.
   a Minimal key or better, the script knows Torn's exact landing time: no calls during a flight,
   checking resumes as you land, and (optional, on by default) one stock check 1 minute before you
   land in Torn, so an item in stock alerts as you arrive (one extra call per flight home). With a
-  Public key the status is read every 5 minutes while you fly.
+  Public key the status is read every 5 minutes while you fly. In hospital or jail the pause
+  runs to your release time, but your status is read every 30 minutes, so an early discharge,
+  bail or bust resumes checking (shops are never checked while you are still inside).
 - **Sound, notifications and title flash.** Optional beep and (on desktop) system notification.
 - **Light on the API.** Only one Torn tab checks, however many you have open: about 4-5 calls a
   minute in total, none during a flight (Minimal key or better).
@@ -249,8 +251,10 @@ The **Access** line says what the key can do, in red when it can't count purchas
   in the foreground (it catches up within seconds when you come back).
 - While your status is not "Okay", checking pauses until Torn says you are back (at least 5
   minutes in hospital, in jail, abroad, and during a flight with a Public key; with a Minimal key
-  or better a flight ends 3 seconds after its landing time). A revive, jail bust or early return
-  is only noticed then, or when you press **I'm back: check now**.
+  or better a flight ends 3 seconds after its landing time). In hospital or jail (not federal
+  jail) the status is also read every 30 minutes, so an early release is noticed within 30
+  minutes. Otherwise a revive or early return is only noticed then, or when you press **I'm back:
+  check now**.
 - Without Tampermonkey, Violentmonkey or Torn PDA the script makes no requests (it does not fall
   back to the page's own `fetch`, so Torn's page scripts can never see your key).
 - A shop the API adds later opens the City map until its link is added to the script.

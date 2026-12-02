@@ -576,6 +576,8 @@ describe('travel arrival in the panel and popup', () => {
     assert.equal(yours(status({ ...home, destination: 'Mexico' })), 'Traveling to Mexico, lands 13:05 TCT (in 4 min)');
     assert.equal(yours(status({ state: 'Abroad', description: 'In Mexico', until: null, resumeAt: NOW + 300000, destination: 'Mexico', arrivalAt: null, preLandingAt: null })), 'Abroad in Mexico');
     assert.equal(yours(status({ state: 'Hospital', description: 'In hospital', until: NOW + 120000, resumeAt: NOW + 300000 })), 'Hospital, ends in 2 min');
+    assert.equal(yours(status({ state: 'Jail', description: 'In jail', until: NOW + 3 * 3600000, resumeAt: NOW + 3 * 3600000, recheckAt: NOW + 30 * 60000 })),
+      'Jail, ends ' + formatIn(3 * 3600000) + ' (status recheck ' + formatIn(30 * 60000) + ' in case you are out early)');
     assert.equal(yours(status({ state: 'Traveling', description: 'Traveling to Torn', until: null, resumeAt: NOW + 300000 })), 'Traveling', 'no travel data (Public key)');
   });
 

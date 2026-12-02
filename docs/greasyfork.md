@@ -30,4 +30,4 @@ The script only calls `https://api.torn.com/v2/torn/cityshops` (shop stock), `ht
 ## Known limits
 
 - Alerts need an open Torn page (a background tab is fine on desktop; on phones, the page must be in the foreground).
-- While you are flying, abroad, in hospital or in jail (any status other than "Okay"), checking pauses until your status says you're back (at least 5 minutes). "I'm back: check now" in the panel asks again at once.
+- While you are flying, abroad, in hospital or in jail (any status other than "Okay"), checking pauses until your status says you're back (at least 5 minutes). In hospital or jail your status is also read every 30 minutes, so an early discharge, bail or bust resumes checking. "I'm back: check now" in the panel asks again at once.

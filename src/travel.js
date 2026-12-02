@@ -24,6 +24,11 @@ export const DEST_TORN = 'Torn';
 // and the optional heads-up stock check this long before landing in Torn.
 export const LANDING_GRACE_MS = 3 * 1000;
 export const LANDING_LEAD_MS = 60 * 1000;
+// Hospital and jail can end before status.until (early discharge, bail, bust): while in one of
+// these states the status alone is read again every 30 minutes. The pause itself (resumeAt) still
+// runs to the release time; only a read that says "Okay" ends it early.
+export const RECHECK_MS = 30 * 60 * 1000;
+export const RECHECK_STATES = ['Hospital', 'Jail'];
 // status.until is a Unix time in seconds. A smaller positive number is read as seconds from now,
 // in case Torn ever sends a duration instead (any value after 2001-09-09 is a timestamp).
 const TIMESTAMP_MIN_SEC = 1e9;
@@ -88,17 +93,21 @@ export function parseTravel(t) {
 //   - abroad: as without travel (5 minutes), with the destination for display.
 // Without travel data (Public key), a flight is re-read every 5 minutes: the only way to notice
 // the landing.
+// recheckAt (Hospital and Jail only, else null): a status-only read 30 minutes from now, when that
+// comes before resumeAt, to notice an early release. It never starts shop checks by itself.
 export function planAway(status, now, travel = null) {
   if (!status || status.state === STATE_OKAY) return null;
   let until = null;
   if (isNum(status.until) && status.until > 0) {
     until = status.until >= TIMESTAMP_MIN_SEC ? status.until * 1000 : now + status.until * 1000;
   }
+  const resumeAt = Math.max(now + AWAY_MIN_MS, until || 0);
   const base = {
     state: status.state,
     description: status.description || status.state,
     until,
-    resumeAt: Math.max(now + AWAY_MIN_MS, until || 0),
+    resumeAt,
+    recheckAt: RECHECK_STATES.includes(status.state) && now + RECHECK_MS < resumeAt ? now + RECHECK_MS : null,
   };
   const tr = travel && typeof travel === 'object' && typeof travel.destination === 'string' ? travel : null;
   if (tr && status.state === 'Traveling' && isNum(tr.arrivalAt) && tr.arrivalAt > now) {

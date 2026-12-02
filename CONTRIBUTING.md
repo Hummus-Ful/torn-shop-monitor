@@ -549,6 +549,11 @@ joins them into one file and removes the `import`/`export` lines.
   landing time: that comes only from `travel.arrival_at` (plan 08). `0` or `null` (as when abroad
   or flying) means "no end time": ask again in 5 minutes. A small positive value (before 2001) is
   read as seconds from now, in case Torn ever sends a duration.
+- **Hospital and jail can end before `status.until`** (early discharge, revive, bail, bust).
+  `planAway` keeps `resumeAt` at the release time and adds `recheckAt` (now + 30 min, Hospital
+  and Jail only, when that is before `resumeAt`). The leader wakes at the earlier of the two; the
+  wake-up reads the status first and only goes on to the shops if it says Okay, so a recheck while
+  still inside is one status call and nothing else. Federal is left out (it does not end early).
 - **`travel` holds the last flight even when Okay.** Its `destination` and times are only used
   while the status is Traveling or Abroad; when Okay they describe an old flight and are ignored.
   A user who never flew gets `method`, `departed_at` and `arrival_at` as `null`.

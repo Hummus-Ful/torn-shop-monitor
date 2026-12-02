@@ -390,6 +390,43 @@ describe('travel and status', () => {
     }
   });
 
+  test('hospital or jail: status-only reads every 30 min; an early release resumes checks and alerts', async () => {
+    for (const state of ['Hospital', 'Jail']) {
+      const w = makeBrowser();
+      w.glue = 640;
+      w.status = { description: 'In ' + state, details: null, state, color: 'red', until: Math.floor((w.clock.now() + 4 * 60 * MIN) / 1000) };
+      const a = openTab(w, 'A');
+      await a.app.start();
+      assert.equal(w.statusCalls.length, 1, state);
+      await w.clock.advance(30 * MIN - 1000);
+      assert.equal(w.statusCalls.length, 1, state + ': nothing before 30 min');
+      await w.clock.advance(5000);
+      assert.equal(w.statusCalls.length, 2, state + ': status recheck at 30 min');
+      assert.equal(w.calls.length, 0, state + ': still inside, no shop check');
+      assert.equal(w.logCalls.length, 0, state + ': still inside, no log read');
+      assert.equal(a.ui.sounds, 0, state);
+      assert.equal(a.ui.last().status.away, true, state);
+      w.status = OKAY; // released early, at about 45 min
+      await w.clock.advance(15 * MIN);
+      assert.equal(w.calls.length, 0, state + ': the release is noticed at the next recheck, not before');
+      await w.clock.advance(15 * MIN);
+      assert.equal(w.statusCalls.length, 3, state);
+      assert.equal(w.calls.length, 1, state + ': checks resume at the 60-min recheck');
+      assert.equal(a.ui.sounds, 1, state + ': the held alert fires');
+      assert.equal(a.ui.last().status.away, false, state);
+    }
+  });
+
+  test('Federal jail: no 30-minute recheck', async () => {
+    const w = makeBrowser();
+    w.status = { description: 'In federal jail', details: null, state: 'Federal', color: 'red', until: Math.floor((w.clock.now() + 4 * 60 * MIN) / 1000) };
+    const a = openTab(w, 'A');
+    await a.app.start();
+    await w.clock.advance(2 * 60 * MIN);
+    assert.equal(w.statusCalls.length, 1);
+    assert.equal(w.calls.length, 0);
+  });
+
   test('taking off closes the open alert; it comes back after landing if still in stock', async () => {
     const w = makeBrowser();
     w.glue = 640;

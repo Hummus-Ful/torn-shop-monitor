@@ -1,7 +1,7 @@
 import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseUserStatus, parseTravel, planAway, createTravelTracker, statusUrl, TRAVEL_KEY, AWAY_MIN_MS, LANDING_GRACE_MS, LANDING_LEAD_MS, DEST_TORN } from '../src/travel.js';
+import { parseUserStatus, parseTravel, planAway, createTravelTracker, statusUrl, TRAVEL_KEY, AWAY_MIN_MS, LANDING_GRACE_MS, LANDING_LEAD_MS, DEST_TORN, RECHECK_MS } from '../src/travel.js';
 import { FakeStorage, FakeClock } from './support/helpers.js';
 
 const T0 = Date.UTC(2026, 10, 27, 12, 0, 0);
@@ -49,8 +49,25 @@ describe('planAway', () => {
   test('until in the future (Unix seconds): pause until then', () => {
     const until = (T0 + 40 * MIN) / 1000;
     assert.deepEqual(planAway({ state: 'Traveling', description: 'Traveling to Japan', until }, T0), {
-      state: 'Traveling', description: 'Traveling to Japan', until: T0 + 40 * MIN, resumeAt: T0 + 40 * MIN,
+      state: 'Traveling', description: 'Traveling to Japan', until: T0 + 40 * MIN, resumeAt: T0 + 40 * MIN, recheckAt: null,
     });
+  });
+
+  test('hospital or jail longer than 30 min: same pause, plus a status recheck in 30 min', () => {
+    for (const state of ['Hospital', 'Jail']) {
+      const a = planAway({ state, description: 'In ' + state, until: (T0 + 4 * 60 * MIN) / 1000 }, T0);
+      assert.equal(a.resumeAt, T0 + 4 * 60 * MIN, state + ': the pause still runs to the release time');
+      assert.equal(a.recheckAt, T0 + RECHECK_MS, state);
+    }
+  });
+
+  test('no recheck for a short stay (30 min or less), Federal, Abroad or Traveling', () => {
+    const at = (state, minutes) => planAway({ state, description: state, until: (T0 + minutes * MIN) / 1000 }, T0).recheckAt;
+    assert.equal(at('Hospital', 30), null);
+    assert.equal(at('Hospital', 10), null);
+    assert.equal(at('Jail', 20), null);
+    assert.equal(planAway({ state: 'Hospital', description: 'x', until: null }, T0).recheckAt, null);
+    for (const state of ['Federal', 'Abroad', 'Traveling']) assert.equal(at(state, 240), null, state);
   });
 
   test('until sooner than 5 min, past, 0 or null: at least 5 min', () => {
@@ -325,7 +342,7 @@ describe('planAway with travel', () => {
 
   test('without travel data, a landing time in the past, or Hospital: the result without travel', () => {
     const st = { state: 'Traveling', description: 'Traveling to Torn', until: null };
-    const plain = { state: 'Traveling', description: 'Traveling to Torn', until: null, resumeAt: T0 + AWAY_MIN_MS };
+    const plain = { state: 'Traveling', description: 'Traveling to Torn', until: null, resumeAt: T0 + AWAY_MIN_MS, recheckAt: null };
     assert.deepEqual(planAway(st, T0), plain);
     assert.deepEqual(planAway(st, T0, null), plain);
     assert.deepEqual(planAway(st, T0, { destination: 'Torn', departedAt: null, arrivalAt: null }), plain);

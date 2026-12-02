@@ -232,8 +232,10 @@ export function createPoller(opts) {
             travel.get().preLandingDoneFor !== away.arrivalAt;
           if (!headsUpDue || clock.now() < headsUpAt) {
             // Not "Okay": no shop check now; the next one waits for the end of the pause (or
-            // for the heads-up check).
-            shared.update({ status: 'away', nextCheckAt: headsUpDue ? headsUpAt : away.resumeAt });
+            // for the heads-up check). In hospital or jail the status is read again at recheckAt
+            // (30 min) in case of an early release; that read starts shop checks only if Okay.
+            const wake = isNum(away.recheckAt) ? Math.min(away.recheckAt, away.resumeAt) : away.resumeAt;
+            shared.update({ status: 'away', nextCheckAt: headsUpDue ? headsUpAt : wake });
             await onAway(away);
             return 'away';
           }
