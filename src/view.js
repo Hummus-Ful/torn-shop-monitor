@@ -268,7 +268,10 @@ export function awayText(away, now) {
     return 'Traveling to ' + away.destination + ', lands ' + tct(away.arrivalAt) + ' TCT (' + formatIn(away.arrivalAt - now) + ')';
   }
   if (away.state === 'Abroad' && away.destination) return 'Abroad in ' + away.destination;
-  return away.state + (away.until && away.until > now ? ', ends ' + formatIn(away.until - now) : '');
+  const recheck = fin(away.recheckAt) && away.recheckAt > now
+    ? ' (status recheck ' + formatIn(away.recheckAt - now) + ' in case you are out early)'
+    : '';
+  return away.state + (away.until && away.until > now ? ', ends ' + formatIn(away.until - now) : '') + recheck;
 }
 
 // platform: 'pda' | 'gm' | 'none' (from the platform layer); no row when missing.
