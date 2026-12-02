@@ -64,33 +64,18 @@ stock again. Buying stays manual, in line with Torn's rules.
 
 ### Features
 
-- **Watch list.** Pick items from a built-in list of every city shop item (search by item or
-  shop), with an optional minimum stock per item.
-- **Restock alerts.** When a watched item goes from sold out to in stock, a popup shows the stock,
-  the price, how many you can still buy today, the total cost and a **Go to shop** button. With a
-  Limited (or Full) key it also shows your wallet and how many you can afford with the cash on
-  hand: in green when it is enough for everything you can buy ("enough for all 80"), in red with
-  the amount to add when it isn't ("add $200 for all 80").
-- **Market value.** Watched items show Torn's market value next to the shop price, with the
-  gain or loss per item ("Market $4,950 · +$2,450 each"), in the watch
-  list and in the alert popup. One extra API call an hour; it can be switched off in Options.
-- **Snooze or dismiss.** Snooze an item for 10 minutes, or dismiss it for the day (quiet until
-  00:00 TCT).
-- **Daily purchase counter.** Counts today's city shop purchases (100 a day across all shops)
-  from your activity log, or by hand. At 100 of 100 checking pauses until 00:00 TCT.
-- **Travel aware.** While you are flying, abroad, in hospital or in jail, checking pauses. With
-  a Minimal key or better, the script knows Torn's exact landing time: no calls during a flight,
-  checking resumes as you land, and (optional, on by default) one stock check 1 minute before you
-  land in Torn, so an item in stock alerts as you arrive (one extra call per flight home). With a
-  Public key the status is read every 5 minutes while you fly. In hospital or jail the pause
-  runs to your release time, but your status is read every 30 minutes, so an early discharge,
-  bail or bust resumes checking (shops are never checked while you are still inside).
-- **Sound, notifications and title flash.** Optional beep and (on desktop) system notification.
-- **Light on the API.** Only one Torn tab checks, however many you have open: about 4-5 calls a
-  minute in total, none during a flight (Minimal key or better).
-- **Fits into Torn.** A **Shop Monitor** row in Torn's Areas menu (desktop and mobile) opens the
-  panel and shows a badge when an alert is open. Works in light and dark mode, and next to
-  TornTools and T.E.S.
+| Feature | What it does | Key needed |
+|---|---|:---:|
+| Watch list | Pick items from every city shop (search by item or shop), with an optional minimum stock | Any |
+| Restock alerts | Popup with the stock, price, how many you can buy, total cost and a **Go to shop** button | Any |
+| Wallet check | Shows your cash and how many you can afford: green when it is enough for everything you can buy, red with the amount to add when it isn't | Limited or Full |
+| Market value | Torn's market value and the gain or loss per item, in the watch list and the alert popup (one extra call an hour; can be switched off in Options) | Any |
+| Snooze or dismiss | Snooze an item for 10 minutes, or dismiss it for the day (quiet until 00:00 TCT) | Any |
+| Daily purchase counter | Counts today's city shop purchases (100 a day across all shops) from your activity log, or by hand; at 100 of 100 checking pauses until 00:00 TCT | Full (log); otherwise by hand |
+| Travel aware | Pauses while you are flying, abroad, in hospital or in jail. Knows the exact landing time (no calls during a flight), can check the shops 1 minute before you land, and re-reads your status every 30 minutes in hospital or jail so an early release resumes checking | Any; landing time needs Minimal or better |
+| Sound, notifications and title flash | Optional beep, system notification (desktop only) and title flash | Any |
+| Light on the API | Only one Torn tab checks, however many are open: about 4-5 calls a minute in total, none during a flight (Minimal key or better) | Any |
+| Fits into Torn | A **Shop Monitor** row in Torn's Areas menu (desktop and mobile) opens the panel and shows a badge when an alert is open. Works in light and dark mode, and next to TornTools and T.E.S. | Any |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -152,7 +137,6 @@ stock again. Buying stays manual, in line with Torn's rules.
 1. Open the [Greasy Fork page](https://greasyfork.org/en/scripts/607810-torn-shop-stock-monitor)
    and click **Install this script**, then confirm in Tampermonkey or Violentmonkey.
 2. Open any torn.com page. A **Shop Monitor** row appears at the end of Torn's **Areas** menu.
-   (On a page without Torn's sidebar, a round **Shop** button appears on the right instead.)
 
    <img src="docs/images/sidebar-row.png" alt="Torn's Areas menu with the Shop Monitor row at the end" width="200" />
 

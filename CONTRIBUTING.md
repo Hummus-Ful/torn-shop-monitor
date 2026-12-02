@@ -1,34 +1,12 @@
 # Contributing to Torn Shop Stock Monitor
 
-Developer notes: project status, building, testing, the dev preview, releases, live checks,
+Developer notes: building, testing, the dev preview, releases, live checks,
 design decisions and gotchas. For installing and using the script, see [README.md](README.md).
 The full design is in [PLAN.md](PLAN.md).
 
 Bug reports and ideas are welcome as [GitHub issues](https://github.com/Hummus-Ful/torn-shop-monitor/issues).
 For code changes, fork the repo, create a `feature/...` or `bugfix/...` branch, keep `npm test`
 green and open a pull request.
-
-## Status
-
-| Milestone | State |
-| --- | --- |
-| 1. Project setup | Done |
-| 2. Catalog and core logic | Done, tested |
-| 3. Platform layer and API client | Done, tested |
-| 4. Leader tab and polling | Done, tested |
-| 5. UI (panel, popup, sound, notification) | Done, tested; checked in the dev preview |
-| 6. Build script (one `.user.js`) | Done, tested; built file checked in a browser with fake GM functions |
-| 7. Desktop live check | Done: Chrome + Tampermonkey with a real key (key check, one leader across two tabs, handover, real alert, shop link, snooze and dismiss) |
-| 8. Purchase tracking | Built, tested; checked in the dev preview. Live check done: the log needs a **Full Access** key, and `from` filters by time |
-| 9. Mobile check, release 1.0 | Built, tested: PDA notifications off, catch-up when a page comes back, "Running in" status row, version 1.0.0, Greasy Fork header. Torn PDA (Android) check passed (all 11 steps, 2026-11-27, with v1.0.0-rc.2 from Greasy Fork), so `PDA_httpGet` sends the `Authorization` header. Released as v1.0.0 |
-| 1.1 Sidebar entry | Done: built, tested, checked in the dev preview. Live check passed (2026-11-28, v1.1.0-rc.2 from Greasy Fork) on desktop (Tampermonkey) and Torn PDA: row at the end of the Areas list, opens the panel, badge, dark mode, works next to TornTools and T.E.S. Released as v1.1.0 |
-| 1.2 Travel detection, panel redesign | Built, tested; checked in the dev preview. Status from `/v2/user/basic` before each check; not "Okay" pauses checking. Panel in the Midnight Cyan design (Design A): header with a travel status pill, side nav with one section at a time, fixed size in the middle of the screen (full screen on phones). Live check started 2026-11-28 (desktop, Tampermonkey, local build): status shows **Traveling** during a real flight (step 3); the rest of the travel check is still open. Released as v1.2.0 (2026-11-28, without a release candidate); the new panel is not yet checked on live Torn |
-| 1.2.1 Daily limit pause | Built, tested; checked in the dev preview. At 100 of 100 bought (from the log or set by hand), no stock checks or log reads until 00:00 TCT; setting the count below 100 resumes at once. A leftover idle status (Paused, daily limit) now clears as soon as its reason ends, not at the next check. Released as v1.2.1 (2026-11-28); not yet checked on live Torn |
-| 1.2.3 Snooze fix, script status pill | Built, tested; checked in the dev preview. Moving to another Torn page no longer counts as Torn being closed (new `tssm.seen` time), so a snooze or an alert already shown isn't repeated; a running snooze is also kept when Torn really was closed. The header pill shows the script's state instead of the travel status: Stopped (salmon) > Paused (yellow: by hand, daily limit, not Okay in Torn, no key, nothing watched) > Retrying (yellow) > Snoozed (yellow, any watched item snoozed) > OK (green, also during a check) > Starting (grey). Not yet checked on live Torn |
-| Key access level | Built, tested; not yet checked on live Torn. The key's level is read from `/v2/key/info` (on Save and once a day), the API key section shows an **Access** line, and the log isn't read with a key that can't read it. Not released |
-| Wallet in the alert (plan 04) | Built, tested; checked in the dev preview. With a Limited or Full key and the option on, the status call is `/v2/user?selections=basic,money` (no extra calls); the popup shows **Wallet** and caps **You can buy now** by it. Not yet checked on live Torn. Not released |
-| Travel arrival (plan 08) | Built, tested; checked in the dev preview (Fly home: heads-up popup 60 s before landing, read again a few seconds after landing, no second alert). With a Minimal key or better the status call also asks for `travel` (no extra calls): exact landing time, no calls during a flight, checking resumes 3 s after landing, and option **Check the shops 1 minute before you land in Torn** (one stock call per flight home). Not yet checked on live Torn (see **Travel arrival check**). Not released |
-| Market value (plan 05) | Built, tested; checked in the dev preview. Watched items show Torn's market value and the gain or loss per item in the watch list and the popup, from `/v2/torn/{ids}/items` (one call an hour for all watched items, any key; option **Show market value**). Not yet checked on live Torn. Not released |
 
 ## Install a local build
 
@@ -50,8 +28,7 @@ The desktop steps were confirmed on real Torn in milestone 7 (Chrome + Tampermon
 1. Open the userscript manager's dashboard and create a new script (the **+** tab).
 2. Replace everything in the editor with the contents of `dist/torn-shop-monitor.user.js`, then save.
 3. Open any torn.com page. A **Shop Monitor** row appears at the end of Torn's Areas menu
-   (in the mobile menu on phones). On a page without Torn's sidebar, a round **Shop** button
-   appears on the right instead.
+   (in the mobile menu on phones).
 4. On the first check, the manager asks to allow requests to `api.torn.com`. Choose
    **Always allow domain** (only this domain; the script's `@connect` allows nothing else).
 5. Open the panel, paste a key into **API key** and press **Save**. Use a dedicated key named
@@ -290,8 +267,9 @@ joins them into one file and removes the `import`/`export` lines.
 - **Failed status reads are shown.** Every failed read in a row is counted, and the status panel
   shows "Travel check: Failing (N in a row): <error>" until a read works again. Without it, a
   broken status check would look exactly like "you are Okay".
-- **No cap on long pauses.** A revive, jail bust or early return isn't seen until `until` (or 5
-  min) is reached; **I'm back: check now** asks at once.
+- **Long pauses are capped in hospital and jail only.** There the status is re-read every 30
+  minutes (see the `planAway` note under Gotchas). Elsewhere (abroad, a revive, an early return)
+  nothing is seen until `until` (or 5 min) is reached; **I'm back: check now** asks at once.
 - **Snooze** silences an item for 10 minutes, then alerts again if it is still in stock. Moving to
   another Torn page, or closing and reopening Torn, doesn't end it (up to 1.2.2 it did: the new
   page cleared old alert states, snooze included, and the alert came back on the first check).
