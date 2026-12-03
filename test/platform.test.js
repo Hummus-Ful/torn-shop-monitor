@@ -1,9 +1,8 @@
 import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
 import { createPlatform, detectPlatform, pdaKeyFrom, REQUEST_TIMEOUT_MS } from '../src/platform.js';
-import { FakeStorage, FakeClock, FAKE_KEY, readSource } from './support/helpers.js';
+import { FakeStorage, FakeClock, FAKE_KEY } from './support/helpers.js';
 
 const URL_OK = 'https://api.torn.com/v2/torn/cityshops';
 
@@ -53,13 +52,6 @@ describe('detection', () => {
     assert.equal(pdaKeyFrom('#' + '##PDA-APIKEY###'), '');
     assert.equal(pdaKeyFrom(''), '');
     assert.equal(pdaKeyFrom(FAKE_KEY), FAKE_KEY);
-  });
-
-  test('the PDA placeholder appears exactly once in all source files', () => {
-    const placeholder = '#'.repeat(3) + 'PDA-APIKEY' + '#'.repeat(3);
-    const files = readdirSync(new URL('../src/', import.meta.url)).filter((f) => f.endsWith('.js'));
-    const count = files.reduce((n, f) => n + readSource('src/' + f).split(placeholder).length - 1, 0);
-    assert.equal(count, 1);
   });
 });
 

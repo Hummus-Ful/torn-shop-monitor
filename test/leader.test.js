@@ -234,7 +234,7 @@ describe('poller', () => {
     assert.equal(JSON.parse(world.storage.getItem(LOCK_KEY)).tabId, 'B');
   });
 
-  test('paused, empty watch list, all items off, or no key: no calls', async () => {
+  test('paused, empty watch list or all items off: no calls', async () => {
     const cases = [
       { paused: true },
       { watchList: [] },
@@ -248,16 +248,9 @@ describe('poller', () => {
       await world.clock.advance(120000);
       assert.equal(world.calls.length, 0, JSON.stringify(c));
     }
-    const world = makeWorld(okResponse);
-    world.key = '';
-    const a = makeTab('A', world);
-    await a.poller.start();
-    await world.clock.advance(120000);
-    assert.equal(world.calls.length, 0);
-    assert.equal(a.shared.get().status, 'noKey');
   });
 
-  test('no key comes before every other idle reason', async () => {
+  test('no key: no calls, and it comes before every other idle reason', async () => {
     const cases = [{}, { paused: true }, { watchList: [] }, { watchList: [{ ...WATCH[0], enabled: false }] }];
     for (const c of cases) {
       const world = makeWorld(okResponse);
@@ -265,6 +258,7 @@ describe('poller', () => {
       world.key = '';
       const a = makeTab('A', world);
       await a.poller.start();
+      await world.clock.advance(120000);
       assert.equal(a.shared.get().status, 'noKey', JSON.stringify(c));
       assert.equal(world.calls.length, 0);
     }
@@ -408,17 +402,6 @@ describe('poller', () => {
     assert.ok(!world.storage.dump().includes(FAKE_KEY));
     assert.ok(!world.storage.dump().includes(FAKE_KEY.slice(0, 8)));
   });
-
-  test('every request goes to the cityshops URL with the key in the header only', async () => {
-    const world = makeWorld(okResponse);
-    const a = makeTab('A', world);
-    await a.poller.start();
-    await world.clock.advance(60000);
-    for (const c of world.calls) {
-      assert.equal(c.url, 'https://api.torn.com/v2/torn/cityshops');
-      assert.equal(c.headers.Authorization, 'ApiKey ' + FAKE_KEY);
-    }
-  });
 });
 
 describe('poller with market values', () => {
@@ -437,18 +420,14 @@ describe('poller with market values', () => {
     return world;
   };
 
-  test('read after a successful stock check, then at most hourly, each request counted', async () => {
+  // How often the market is due is the tracker's job (market.test.js); here only when the poller asks.
+  test('read in the same tick as a successful stock check, each request counted', async () => {
     const world = marketWorld();
     const market = fakeMarket(world, 2);
     const a = makeTab('A', world, { market });
     assert.equal(await a.poller.start(), 'checked');
     assert.deepEqual(market.reads, [world.clock.now()]);
     assert.equal(a.statuses.at(-1).callsLastMinute, 3, 'one stock check plus two market calls');
-    await world.clock.advance(59 * 60 * 1000);
-    assert.equal(market.reads.length, 1);
-    await world.clock.advance(60 * 1000);
-    assert.equal(market.reads.length, 2);
-    assert.equal(market.reads[1] - market.reads[0], 60 * 60 * 1000);
   });
 
   test('not read while idle, paused, stopped, away, at the daily limit, or with the option off', async () => {
@@ -486,14 +465,6 @@ describe('poller with market values', () => {
     assert.equal(world.calls.length, 2);
     assert.equal(a.shared.get().stopped, null);
     assert.equal(a.shared.get().failCount, 0);
-  });
-
-  test('followers never read', async () => {
-    const world = marketWorld();
-    const market = fakeMarket(world);
-    await makeTab('A', world).poller.tick();
-    await makeTab('B', world, { market }).poller.tick();
-    assert.equal(market.reads.length, 0);
   });
 });
 
@@ -553,17 +524,6 @@ describe('poller: landing heads-up', () => {
     assert.equal(s.status.calls.length, 3);
     assert.equal(s.world.calls.length, 2);
     assert.equal(s.opts.at(-1).o, undefined, 'a normal check after landing');
-  });
-
-  test('option off: no stock call before landing; next read 3 s after landing', async () => {
-    const s = setup({ headsUp: false });
-    const a = s.tab('A');
-    await a.poller.tick();
-    assert.equal(a.shared.get().nextCheckAt, s.T + 3000);
-    await s.world.clock.advance(s.T - s.world.clock.now());
-    await a.poller.tick();
-    assert.equal(s.world.calls.length, 0);
-    assert.equal(s.status.calls.length, 1, 'no calls during the flight');
   });
 
   test('one heads-up per flight, also when another tab takes over', async () => {

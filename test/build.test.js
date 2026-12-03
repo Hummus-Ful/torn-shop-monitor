@@ -26,8 +26,8 @@ describe('built userscript', () => {
     assert.deepEqual(built.modules, ['core', 'catalog', 'platform', 'purchases', 'travel', 'keyinfo', 'market', 'api', 'leader', 'view', 'sidebar', 'ui', 'main']);
   });
 
-  test('is ASCII-only, has no import/export left, and ends by booting', () => {
-    assert.doesNotMatch(built.code, /[^\x00-\x7f]/);
+  // ASCII-only and the PDA placeholder count are enforced by checkOutput on every build (tested below).
+  test('has no import/export left, and ends by booting', () => {
     assert.doesNotMatch(built.code, /^\s*(import|export)\b/m);
     assert.ok(built.code.trimEnd().endsWith('__mod_main.boot(window, __mod_main.gmFromGlobals());\n})();'));
   });

@@ -95,41 +95,31 @@ describe('parseCityShops', () => {
 });
 
 describe('computeAmounts', () => {
-  test('Glue example from the plan: 640 in stock, 20 bought', () => {
-    assert.deepEqual(computeAmounts({ stock: 640, price: 15, bought: 20 }), { remaining: 80, canBuy: 80, totalCost: 1200 });
-  });
-  test('stock 0', () => {
-    assert.deepEqual(computeAmounts({ stock: 0, price: 15, bought: 0 }), { remaining: 100, canBuy: 0, totalCost: 0 });
-  });
-  test('100 already bought', () => {
-    assert.deepEqual(computeAmounts({ stock: 500, price: 15, bought: 100 }), { remaining: 0, canBuy: 0, totalCost: 0 });
-  });
-  test('more than 100 bought never goes negative', () => {
-    assert.equal(computeAmounts({ stock: 5, price: 1, bought: 130 }).remaining, 0);
-  });
-  test('stock above 100 is capped by the allowance', () => {
-    assert.deepEqual(computeAmounts({ stock: 1000, price: 10, bought: 0 }), { remaining: 100, canBuy: 100, totalCost: 1000 });
-  });
-  test('stock below the allowance', () => {
-    assert.equal(computeAmounts({ stock: 7, price: 10, bought: 50 }).canBuy, 7);
-  });
-  test('unknown price gives no total', () => {
-    assert.equal(computeAmounts({ stock: 7, price: null, bought: 0 }).totalCost, null);
+  test('stock, the 100 allowance and the price decide', () => {
+    const cases = [
+      ['Glue example from the plan: 640 in stock, 20 bought', { stock: 640, price: 15, bought: 20 }, { remaining: 80, canBuy: 80, totalCost: 1200 }],
+      ['stock 0', { stock: 0, price: 15, bought: 0 }, { remaining: 100, canBuy: 0, totalCost: 0 }],
+      ['100 already bought', { stock: 500, price: 15, bought: 100 }, { remaining: 0, canBuy: 0, totalCost: 0 }],
+      ['more than 100 bought never goes negative', { stock: 5, price: 1, bought: 130 }, { remaining: 0, canBuy: 0, totalCost: 0 }],
+      ['stock above 100 is capped by the allowance', { stock: 1000, price: 10, bought: 0 }, { remaining: 100, canBuy: 100, totalCost: 1000 }],
+      ['stock below the allowance', { stock: 7, price: 10, bought: 50 }, { remaining: 50, canBuy: 7, totalCost: 70 }],
+      ['unknown price gives no total', { stock: 7, price: null, bought: 0 }, { remaining: 100, canBuy: 7, totalCost: null }],
+    ];
+    for (const [name, input, expected] of cases) assert.deepEqual(computeAmounts(input), expected, name);
   });
 });
 
 describe('Torn day (UTC)', () => {
-  test('day key just before and after midnight', () => {
-    assert.equal(dayKey(Date.UTC(2026, 10, 27, 23, 59, 59, 999)), '2026-11-27');
-    assert.equal(dayKey(Date.UTC(2026, 10, 28, 0, 0, 0, 0)), '2026-11-28');
-  });
-  test('month end', () => {
-    assert.equal(dayKey(Date.UTC(2026, 10, 30, 23, 59, 59, 999)), '2026-11-30');
-    assert.equal(dayKey(Date.UTC(2026, 11, 1, 0, 0, 0, 0)), '2026-12-01');
-  });
-  test('year end', () => {
-    assert.equal(dayKey(Date.UTC(2026, 11, 31, 23, 59, 59, 999)), '2026-12-31');
-    assert.equal(dayKey(Date.UTC(2027, 0, 1, 0, 0, 0, 0)), '2027-01-01');
+  test('day key around midnight, month end and year end', () => {
+    const cases = [
+      [Date.UTC(2026, 10, 27, 23, 59, 59, 999), '2026-11-27'],
+      [Date.UTC(2026, 10, 28, 0, 0, 0, 0), '2026-11-28'],
+      [Date.UTC(2026, 10, 30, 23, 59, 59, 999), '2026-11-30'],
+      [Date.UTC(2026, 11, 1, 0, 0, 0, 0), '2026-12-01'],
+      [Date.UTC(2026, 11, 31, 23, 59, 59, 999), '2026-12-31'],
+      [Date.UTC(2027, 0, 1, 0, 0, 0, 0), '2027-01-01'],
+    ];
+    for (const [t, key] of cases) assert.equal(dayKey(t), key, new Date(t).toISOString());
   });
   test('day start and time until reset', () => {
     const t = Date.UTC(2026, 10, 27, 20, 48, 0);

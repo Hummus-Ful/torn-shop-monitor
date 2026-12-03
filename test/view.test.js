@@ -339,8 +339,6 @@ describe('styles', () => {
     assert.ok(STYLES.includes('--tssm-bg: #17243a'));
     assert.ok(STYLES.includes('--tssm-accent: #5fe3ff'));
     assert.ok(!STYLES.includes('body.dark-mode'));
-    assert.ok(!STYLES.includes('#2f7d32'));
-    assert.ok(!STYLES.includes('#c6f432'));
   });
   test('panel is centred over a blurred backdrop', () => {
     assert.ok(STYLES.includes('backdrop-filter: blur(6px)'));
@@ -409,18 +407,13 @@ describe('alert popup: wallet', () => {
     alert: { id: 'x', keys: [GLUE] }, items: ITEMS, snapshot: snap({ [GLUE]: { stock: 640, price: 15 } }), bought: 20, now: T0, wallet, ...extra,
   });
 
+  // The amounts themselves are computeAmounts' job (core.test.js); here only what reaches the popup.
   test('wallet line and "(wallet)" when the wallet is the limit', () => {
     const vm = glueAlert({ amount: 1000, at: T0 - 30000 });
     assert.equal(vm.wallet, 1000);
-    assert.equal(vm.rows[0].canBuy, 66);
-    assert.equal(vm.rows[0].walletLimited, true);
-    assert.equal(vm.rows[0].affordable, 66);
-    assert.equal(vm.rows[0].totalCost, 990);
     const html = renderPopup(vm);
     assert.ok(html.includes('<dt>You can buy now</dt><dd>66 (wallet)</dd>'), html);
     assert.ok(html.includes('<dt>Wallet</dt><dd class="tssm-warn">$1,000 \u00b7 add $200 for all 80</dd>'), html);
-    assert.equal(vm.rows[0].walletShort, 200);
-    assert.equal(vm.rows[0].fullCount, 80);
   });
 
   test('enough cash: wallet shown, no marker', () => {

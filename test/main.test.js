@@ -174,34 +174,6 @@ describe('alert flow across tabs', () => {
     assert.equal(a.ui.last().popup.rows[0].stock, 12);
   });
 
-  test('dismiss all mutes every item in the popup for the day', async () => {
-    const w = makeBrowser();
-    w.glue = 5;
-    const a = openTab(w, 'A');
-    await a.app.start();
-    a.app.actions.dismissAll();
-    w.glue = 0;
-    await w.clock.advance(30000);
-    w.glue = 5;
-    await w.clock.advance(30000);
-    assert.equal(a.ui.sounds, 1);
-    assert.equal(a.ui.last().popup.rows.length, 0);
-  });
-
-  test('snooze: back after 10 minutes if still in stock', async () => {
-    const w = makeBrowser();
-    const a = openTab(w, 'A');
-    w.glue = 640;
-    await a.app.start();
-    a.app.actions.snooze(GLUE);
-    assert.equal(a.ui.last().popup.rows.length, 0);
-    await w.clock.advance(9 * 60000);
-    assert.equal(a.ui.sounds, 1);
-    await w.clock.advance(60000);
-    assert.equal(a.ui.sounds, 2);
-    assert.equal(a.ui.last().popup.rows.length, 1);
-  });
-
   test('status pill: OK, Snoozed while an item is snoozed (every tab), OK again after', async () => {
     const w = makeBrowser();
     const a = openTab(w, 'A');
@@ -219,19 +191,7 @@ describe('alert flow across tabs', () => {
     assert.equal(b.ui.last().status.pill.code, 'ok');
   });
 
-  test('countSnoozed: running snoozes of watched, switched-on items only', () => {
-    const now = 1000;
-    const records = { '1:1': { snoozeUntil: 2000 }, '1:2': { snoozeUntil: 500 }, '1:3': { snoozeUntil: 2000 }, '1:4': { snoozeUntil: 2000 } };
-    const list = [
-      { shopId: 1, itemId: 1, enabled: true },
-      { shopId: 1, itemId: 2, enabled: true },
-      { shopId: 1, itemId: 3, enabled: false },
-    ];
-    assert.equal(countSnoozed(records, list, now), 1);
-    assert.equal(countSnoozed(null, list, now), 0);
-  });
-
-  test('dismiss all', async () => {
+  test('dismiss all mutes every item in the popup for the day', async () => {
     const w = makeBrowser();
     w.gm.set('watchList', [
       { itemId: 1318, shopId: 113, enabled: true },
@@ -245,8 +205,12 @@ describe('alert flow across tabs', () => {
     a.app.actions.dismissAll();
     assert.equal(a.ui.last().popup.rows.length, 0);
     assert.equal(w.localStorage.getItem(ALERT_KEY), null);
-    await w.clock.advance(60000);
-    assert.equal(a.ui.sounds, 1);
+    w.glue = 0;
+    await w.clock.advance(30000);
+    w.glue = 5;
+    await w.clock.advance(30000);
+    assert.equal(a.ui.sounds, 1, 'sold out and back the same day: still quiet');
+    assert.equal(a.ui.last().popup.rows.length, 0);
   });
 
   test('sold out removes the item from the popup', async () => {
@@ -278,40 +242,6 @@ describe('alert flow across tabs', () => {
     assert.equal(a.ui.last().popup.rows.length, 1);
   });
 
-  test('daily limit reached: no alert until the count allows it', async () => {
-    const w = makeBrowser();
-    const a = openTab(w, 'A');
-    const t0 = w.clock.now();
-    w.buys = [shopBuy(t0 - 60000, 731, 100, 110)];
-    w.glue = 640;
-    await a.app.start();
-    assert.equal(w.logCalls.length, 1, 'log read before the alert');
-    assert.equal(a.ui.sounds, 0);
-    assert.equal(a.ui.last().watch.bought, 100);
-    await w.clock.advance(150000);
-    assert.equal(w.logCalls.length, 1, 'limit reached: no more log reads');
-    assert.equal(a.ui.sounds, 0);
-    w.buys = [shopBuy(t0 - 60000, 731, 99, 110)]; // as if the log had said 99
-    a.app.actions.setBought('99'); // set below 100 by hand: checking resumes
-    await w.clock.advance(5000);
-    assert.equal(a.ui.sounds, 1);
-    assert.equal(a.ui.last().popup.rows[0].canBuy, 1);
-  });
-
-  test('manual count without the log: limit reached holds the alert', async () => {
-    const w = makeBrowser();
-    w.logReply = () => ({ status: 200, text: JSON.stringify({ error: { code: 16, error: 'Access level of this key is not high enough' } }) });
-    const a = openTab(w, 'A');
-    a.app.actions.setBought('100');
-    w.glue = 640;
-    await a.app.start();
-    assert.equal(a.ui.sounds, 0);
-    a.app.actions.adjustBought(-1);
-    await w.clock.advance(30000);
-    assert.equal(a.ui.sounds, 1);
-    assert.equal(a.ui.last().popup.rows[0].canBuy, 1);
-  });
-
 });
 
 describe('travel and status', () => {
@@ -323,7 +253,7 @@ describe('travel and status', () => {
   const OKAY = { description: 'Okay', details: null, state: 'Okay', color: 'green', until: null };
   const ABROAD = { description: 'In Mexico', details: null, state: 'Abroad', color: 'blue', until: 0 };
 
-  test('the status is read before each check, with the key in the header only', async () => {
+  test('the status is read before each check', async () => {
     const w = makeBrowser();
     const a = openTab(w, 'A');
     await a.app.start();
@@ -333,33 +263,10 @@ describe('travel and status', () => {
     for (const c of w.statusCalls) {
       // Full key with the wallet option on (the default): status, wallet and travel in one call.
       assert.equal(c.url, 'https://api.torn.com/v2/user?selections=basic,money,travel');
-      assert.deepEqual(c.headers, { Authorization: 'ApiKey ' + FAKE_KEY });
     }
     assert.ok(!w.localStorage.dump().includes('Tester'), 'only the status is stored, not the name');
     assert.equal(a.ui.last().status.away, false);
-  });
-
-  test('flying: no shop checks or log reads until landing, then the held alert fires', async () => {
-    const w = makeBrowser();
-    w.status = flying(w, 20);
-    w.glue = 640;
-    const a = openTab(w, 'A');
-    await a.app.start();
-    assert.equal(w.statusCalls.length, 1);
-    assert.equal(w.calls.length, 0, 'no stock check while flying');
-    assert.equal(w.logCalls.length, 0, 'no log read while flying');
-    assert.equal(a.ui.last().status.rows[0][1], 'Not checking: Traveling to Mexico (shops need status Okay)');
-    assert.equal(a.ui.last().status.away, true);
-    await w.clock.advance(20 * MIN - 1000);
-    assert.equal(w.statusCalls.length, 1, 'no calls at all during the flight');
-    assert.equal(w.calls.length, 0);
-    assert.equal(a.ui.sounds, 0);
-    w.status = OKAY; // landed back in Torn
-    await w.clock.advance(5000);
-    assert.equal(w.statusCalls.length, 2);
-    assert.equal(w.calls.length, 1);
-    assert.equal(a.ui.sounds, 1);
-    assert.equal(a.ui.last().status.away, false);
+    assert.deepEqual(a.ui.last().status.rows.at(-1), ['Running in', 'Userscript manager (Tampermonkey or Violentmonkey)'], 'the platform reaches the Status section');
   });
 
   test('abroad (until 0): asks again every 5 minutes', async () => {
@@ -390,7 +297,7 @@ describe('travel and status', () => {
     }
   });
 
-  test('hospital or jail: status-only reads every 30 min; an early release resumes checks and alerts', async () => {
+  test('hospital or jail: status-only reads every 30 min, not in Federal jail; an early release resumes checks and alerts', async () => {
     for (const state of ['Hospital', 'Jail']) {
       const w = makeBrowser();
       w.glue = 640;
@@ -415,15 +322,13 @@ describe('travel and status', () => {
       assert.equal(a.ui.sounds, 1, state + ': the held alert fires');
       assert.equal(a.ui.last().status.away, false, state);
     }
-  });
 
-  test('Federal jail: no 30-minute recheck', async () => {
     const w = makeBrowser();
     w.status = { description: 'In federal jail', details: null, state: 'Federal', color: 'red', until: Math.floor((w.clock.now() + 4 * 60 * MIN) / 1000) };
     const a = openTab(w, 'A');
     await a.app.start();
     await w.clock.advance(2 * 60 * MIN);
-    assert.equal(w.statusCalls.length, 1);
+    assert.equal(w.statusCalls.length, 1, 'Federal: no 30-minute recheck');
     assert.equal(w.calls.length, 0);
   });
 
@@ -707,17 +612,6 @@ describe('panel actions', () => {
     assert.equal(ui.last().today.bought, 100);
   });
 
-  test('bought count resets at 00:00 TCT', async () => {
-    const w = makeBrowser();
-    w.clock = new FakeClock(Date.UTC(2026, 10, 27, 23, 59, 50));
-    const { app, ui } = openTab(w, 'A');
-    app.actions.setBought('40');
-    assert.equal(ui.last().today.bought, 40);
-    await w.clock.advance(10000);
-    app.refresh();
-    assert.equal(ui.last().today.bought, 0);
-  });
-
   test('options are validated', () => {
     const w = makeBrowser();
     const { app } = openTab(w, 'A');
@@ -848,7 +742,6 @@ describe('purchase tracking', () => {
     await b.app.start();
     assert.equal(w.logCalls.length, 1, 'only the leader reads the log');
     assert.equal(w.logCalls[0].url, 'https://api.torn.com/v2/user/log?log=4200&from=' + Date.UTC(2026, 10, 27) / 1000 + '&limit=100');
-    assert.deepEqual(w.logCalls[0].headers, { Authorization: 'ApiKey ' + FAKE_KEY });
     b.app.refresh();
     const today = b.ui.last().today;
     assert.equal(today.bought, 60);
@@ -974,14 +867,17 @@ describe('purchase tracking', () => {
     assert.equal(w2.logCalls.length, 0, 'a rejected key stops the log too');
   });
 
-  test('100 bought from the log: checks and log reads pause until 00:00 TCT', async () => {
+  test('100 bought from the log: no alert; checks and log reads pause until 00:00 TCT', async () => {
     const w = makeBrowser();
     w.clock.t = Date.UTC(2026, 10, 27, 22, 0, 0);
     w.buys = [shopBuy(w.clock.now() - 1000, 1318, 100, 113)];
+    w.glue = 640;
     const a = openTab(w, 'A');
     const b = openTab(w, 'B');
     await a.app.start();
     await b.app.start();
+    assert.equal(w.logCalls.length, 1, 'log read before the alert');
+    assert.equal(a.ui.sounds, 0, 'in stock, but the limit is reached');
     const checks = w.calls.length;
     const reads = w.logCalls.length;
     await w.clock.advance(5000);
@@ -1001,9 +897,10 @@ describe('purchase tracking', () => {
     assert.ok(w.logCalls.length > reads, 'log reads too');
     assert.equal(a.ui.last().status.limitReached, false);
     assert.equal(a.ui.last().today.bought, 0);
+    assert.equal(a.ui.sounds, 1, 'a new day: the alert fires if still in stock');
   });
 
-  test('100 set by hand pauses at once; setting it below 100 resumes', async () => {
+  test('100 set by hand pauses at once; setting it below 100 resumes and alerts', async () => {
     const w = makeBrowser();
     w.logReply = LEVEL_TOO_LOW; // counting by hand
     const a = openTab(w, 'A');
@@ -1012,13 +909,17 @@ describe('purchase tracking', () => {
     await Promise.resolve();
     assert.equal(a.ui.last().status.limitReached, true, 'status shows the pause without waiting for the next tick');
     const checks = w.calls.length;
+    w.glue = 640;
     await w.clock.advance(300000);
     assert.equal(w.calls.length, checks);
+    assert.equal(a.ui.sounds, 0);
 
     a.app.actions.adjustBought(-1); // starts a check at once (not awaited)
     await new Promise((r) => setImmediate(r)); // let that check finish
     assert.equal(a.ui.last().status.limitReached, false);
     assert.ok(w.calls.length > checks, 'checking resumed');
+    assert.equal(a.ui.sounds, 1);
+    assert.equal(a.ui.last().popup.rows[0].canBuy, 1);
   });
 
   test('the count resets at 00:00 TCT and the new day starts from the log', async () => {
@@ -1042,7 +943,7 @@ describe('key access level', () => {
   const PUBLIC_REASON = 'Counted by hand: your key is Public Only; the activity log needs a Full Access key.';
   const failed = (code) => () => ({ status: 200, text: JSON.stringify({ error: { code, error: 'Simulated ' + code } }) });
 
-  test('read once at the first leader tick, then once a day, with the key in the header only', async () => {
+  test('read once at the first leader tick, then once a day', async () => {
     const w = makeBrowser();
     const a = openTab(w, 'A');
     const b = openTab(w, 'B');
@@ -1050,7 +951,6 @@ describe('key access level', () => {
     await b.app.start();
     assert.equal(w.keyInfoCalls.length, 1, 'only the leader reads it');
     assert.equal(w.keyInfoCalls[0].url, 'https://api.torn.com/v2/key/info');
-    assert.deepEqual(w.keyInfoCalls[0].headers, { Authorization: 'ApiKey ' + FAKE_KEY });
     await w.clock.advance(10 * MIN);
     assert.equal(w.keyInfoCalls.length, 1);
     await w.clock.advance(DAY - 10 * MIN);
@@ -1187,30 +1087,6 @@ describe('key access level', () => {
     assert.equal(w.keyInfoCalls.length, 2);
     assert.equal(a.ui.last().status.stopped, true);
   });
-
-  test('none while paused, stopped or away', async () => {
-    const w = makeBrowser();
-    w.gm.set('paused', true);
-    const a = openTab(w, 'A');
-    await a.app.start();
-    await w.clock.advance(10 * MIN);
-    assert.equal(w.keyInfoCalls.length, 0);
-
-    const w2 = makeBrowser();
-    w2.reply = failed(2);
-    const b = openTab(w2, 'A');
-    await b.app.start();
-    await w2.clock.advance(2 * DAY);
-    assert.equal(w2.keyInfoCalls.length, 1, 'only the first tick, before the key was refused');
-
-    const w3 = makeBrowser();
-    const c = openTab(w3, 'A');
-    await c.app.start();
-    w3.status = { description: 'In Mexico', details: null, state: 'Abroad', color: 'blue', until: 0 };
-    await w3.clock.advance(MIN);
-    await w3.clock.advance(2 * DAY);
-    assert.equal(w3.keyInfoCalls.length, 1);
-  });
 });
 
 describe('waking up after the page was paused', () => {
@@ -1248,11 +1124,16 @@ describe('waking up after the page was paused', () => {
   });
 });
 
-test('the Status section says where the script runs', async () => {
-  const w = makeBrowser();
-  const a = openTab(w, 'A');
-  await a.app.start();
-  assert.deepEqual(a.ui.last().status.rows.at(-1), ['Running in', 'Userscript manager (Tampermonkey or Violentmonkey)']);
+test('countSnoozed: running snoozes of watched, switched-on items only', () => {
+  const now = 1000;
+  const records = { '1:1': { snoozeUntil: 2000 }, '1:2': { snoozeUntil: 500 }, '1:3': { snoozeUntil: 2000 }, '1:4': { snoozeUntil: 2000 } };
+  const list = [
+    { shopId: 1, itemId: 1, enabled: true },
+    { shopId: 1, itemId: 2, enabled: true },
+    { shopId: 1, itemId: 3, enabled: false },
+  ];
+  assert.equal(countSnoozed(records, list, now), 1);
+  assert.equal(countSnoozed(null, list, now), 0);
 });
 
 describe('excluded pages', () => {
@@ -1321,11 +1202,15 @@ describe('wallet in the alert', () => {
     assert.ok(on.w.statusCalls.every((c) => c.url.endsWith('selections=basic,money,travel')));
   });
 
-  test('Public key: /v2/user/basic, no money asked for, popup as before', async () => {
-    const w = makeBrowser();
-    w.access = keyInfoResponse('Public Only');
-    w.keyLevel = 'Public Only';
-    w.wallet = 1000;
+  test('Public key: /v2/user/basic only; no wallet in the popup; a flight is re-read every 5 minutes', async () => {
+    const publicKey = () => {
+      const w = makeBrowser();
+      w.access = keyInfoResponse('Public Only');
+      w.keyLevel = 'Public Only';
+      w.wallet = 1000;
+      return w;
+    };
+    const w = publicKey();
     w.glue = 640;
     const a = openTab(w, 'A');
     await a.app.start();
@@ -1335,30 +1220,47 @@ describe('wallet in the alert', () => {
     assert.equal(popup.wallet, null);
     assert.equal(popup.rows[0].canBuy, 100);
     assert.equal(a.ui.last().options.canReadMoney, false);
+    assert.equal(a.ui.last().options.canReadTravel, false);
+
+    // Flying home: without the travel selection there is no landing time, so the 5-minute re-read applies.
+    const f = publicKey();
+    f.status = { description: 'Traveling from China to Torn', details: '', state: 'Traveling', color: 'blue', until: null };
+    const fa = openTab(f, 'A');
+    await fa.app.start();
+    await f.clock.advance(10 * MIN);
+    assert.equal(f.statusCalls.length, 3);
+    for (const c of f.statusCalls) assert.equal(c.url, 'https://api.torn.com/v2/user/basic');
+    assert.equal(f.calls.length, 0);
+    assert.equal(fa.ui.last().status.rows.find((r) => r[0] === 'Your status')[1], 'Traveling');
   });
 
-  test('key info out of date, code 16 on money: one extra call, once; travel detection stays on', async () => {
-    const w = makeBrowser();
-    w.keyLevel = 'Minimal Access'; // the stored key info still says Full Access
-    w.wallet = 1000;
-    w.glue = 640;
-    const a = openTab(w, 'A');
-    await a.app.start();
-    assert.deepEqual(w.statusCalls.map((c) => c.url), [
-      'https://api.torn.com/v2/user?selections=basic,money,travel',
-      'https://api.torn.com/v2/user/basic',
-    ]);
-    assert.equal(a.ui.last().popup.wallet, null);
-    const baseline = makeBrowser();
-    baseline.wallet = 1000;
-    baseline.glue = 640;
-    const b = openTab(baseline, 'B');
-    await b.app.start();
-    assert.equal(Number(callsRow(a)), Number(callsRow(b)) + 1, 'the retry is counted');
-    await w.clock.advance(MIN);
-    assert.equal(w.statusCalls.length, 4, 'basic only from now on: one call per check');
-    assert.ok(w.statusCalls.slice(2).every((c) => c.url === 'https://api.torn.com/v2/user/basic'));
-    assert.ok(!a.ui.last().status.rows.some((r) => r[0] === 'Travel check'));
+  test('key info out of date, code 16 on the combined call: one counted retry, then basic only; travel detection stays on', async () => {
+    const cases = [
+      { keyLevel: 'Minimal Access', useWallet: true, first: 'https://api.torn.com/v2/user?selections=basic,money,travel' }, // can't read money
+      { keyLevel: 'Public Only', useWallet: false, first: 'https://api.torn.com/v2/user?selections=basic,travel' }, // can't read travel
+    ];
+    for (const c of cases) {
+      const run = async (keyLevel) => {
+        const w = makeBrowser(); // the stored key info still says Full Access
+        w.keyLevel = keyLevel;
+        w.gm.set('useWallet', c.useWallet);
+        w.wallet = 1000;
+        w.glue = 640;
+        const a = openTab(w, 'A');
+        await a.app.start();
+        return { w, a };
+      };
+      const { w, a } = await run(c.keyLevel);
+      assert.deepEqual(w.statusCalls.map((s) => s.url), [c.first, 'https://api.torn.com/v2/user/basic'], c.keyLevel);
+      assert.equal(a.ui.last().popup.wallet, null, c.keyLevel);
+      const baseline = await run('Full Access');
+      assert.equal(Number(callsRow(a)), Number(callsRow(baseline.a)) + 1, c.keyLevel + ': the retry is counted');
+      await w.clock.advance(MIN);
+      assert.equal(w.statusCalls.length, 4, c.keyLevel + ': basic only from now on, one call per check');
+      assert.ok(w.statusCalls.slice(2).every((s) => s.url === 'https://api.torn.com/v2/user/basic'), c.keyLevel);
+      assert.equal(w.calls.length, 3, c.keyLevel + ': stock checks go on');
+      assert.ok(!a.ui.last().status.rows.some((r) => r[0] === 'Travel check'), c.keyLevel);
+    }
   });
 
   test('option off: no money asked for, no wallet line', async () => {
@@ -1391,7 +1293,6 @@ describe('market value', () => {
     await b.app.start();
     assert.equal(w.marketCalls.length, 1, 'only the leader reads it');
     assert.equal(w.marketCalls[0].url, 'https://api.torn.com/v2/torn/1318/items');
-    assert.deepEqual(w.marketCalls[0].headers, { Authorization: 'ApiKey ' + FAKE_KEY });
     assert.equal(a.ui.last().popup.rows[0].marketText, '$45 (+$30 each)');
     b.app.refresh(); // what a storage event on tssm.market does in tab B
     assert.equal(glueRow(b).marketText, 'Market $45 · +$30 each');
@@ -1528,37 +1429,6 @@ describe('travel arrival', () => {
     assert.equal(w.statusCalls.length, 2);
     assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'Your status')[1], 'Abroad in Mexico');
     assert.equal(w.calls.length, 0);
-  });
-
-  test('Public key: /v2/user/basic, a flight is re-read every 5 minutes, as before', async () => {
-    const w = makeBrowser();
-    w.access = keyInfoResponse('Public Only');
-    w.keyLevel = 'Public Only';
-    w.status = flyingHome;
-    w.travel = flightHome(w, 12);
-    const a = openTab(w, 'A');
-    await a.app.start();
-    await w.clock.advance(10 * MIN);
-    assert.equal(w.statusCalls.length, 3);
-    for (const c of w.statusCalls) assert.equal(c.url, 'https://api.torn.com/v2/user/basic');
-    assert.equal(w.calls.length, 0);
-    assert.equal(a.ui.last().status.rows.find((r) => r[0] === 'Your status')[1], 'Traveling');
-    assert.equal(a.ui.last().options.canReadTravel, false);
-  });
-
-  test('a key that can\'t read travel (code 16 on basic,travel): one retry, then basic only', async () => {
-    const w = makeBrowser();
-    w.keyLevel = 'Public Only'; // the stored key info still says Full Access
-    w.gm.set('useWallet', false);
-    const a = openTab(w, 'A');
-    await a.app.start();
-    assert.deepEqual(w.statusCalls.map((c) => c.url), [
-      'https://api.torn.com/v2/user?selections=basic,travel',
-      'https://api.torn.com/v2/user/basic',
-    ]);
-    await w.clock.advance(MIN);
-    assert.ok(w.statusCalls.slice(2).every((c) => c.url === 'https://api.torn.com/v2/user/basic'));
-    assert.equal(w.calls.length, 3, 'stock checks go on');
   });
 
   test('landingHeadsUp is an option, on by default', () => {

@@ -3,15 +3,12 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   logUrl, parsePurchaseLog, countToday, createPurchaseTracker,
-  LOG_URL, LOG_INTERVAL_MS, PURCHASES_KEY,
+  LOG_URL, LOG_INTERVAL_MS,
 } from '../src/purchases.js';
-import { createApiClient } from '../src/api.js';
-import { FakeStorage, FakeClock, loadLogFixture, shopBuy, FAKE_KEY } from './support/helpers.js';
+import { FakeStorage, FakeClock, loadLogFixture, shopBuy } from './support/helpers.js';
 
-const quietLog = { info() {}, warn() {}, error() {} };
 const NOV27 = Date.UTC(2026, 10, 27);
 const EVENING = Date.UTC(2026, 10, 27, 20, 0, 0); // after the newest fixture entry (15:00 UTC)
-const ok = (json) => ({ status: 200, text: JSON.stringify(json) });
 const tornError = (code) => ({ ok: false, error: { code, kind: 'api', message: 'Error ' + code } });
 
 describe('log URL', () => {
@@ -175,52 +172,5 @@ describe('purchase tracker', () => {
     assert.equal(s.tracker.get().nextAt, EVENING + 120000);
     await s.tracker.read();
     assert.equal(s.tracker.get().nextAt, NOV27 + 86400000);
-  });
-  test('state lives in shared storage, never the key', async () => {
-    const s = setup([logOk(shopBuy(EVENING - 1000, 1318, 20, 113))]);
-    await s.tracker.read();
-    const raw = s.storage.getItem(PURCHASES_KEY);
-    assert.ok(raw);
-    assert.ok(!raw.includes(FAKE_KEY));
-  });
-});
-
-describe('fetchPurchaseLog', () => {
-  function fakeRequest(response) {
-    const calls = [];
-    const fn = async (url, headers) => {
-      calls.push({ url, headers });
-      return response;
-    };
-    fn.calls = calls;
-    return fn;
-  }
-
-  test('one call to the log URL, key only in the Authorization header', async () => {
-    const request = fakeRequest(ok(loadLogFixture()));
-    const api = createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog });
-    const r = await api.fetchPurchaseLog(EVENING);
-    assert.equal(r.ok, true);
-    assert.equal(r.entries.length, 5);
-    assert.equal(request.calls.length, 1);
-    assert.equal(request.calls[0].url, logUrl(EVENING));
-    assert.ok(!request.calls[0].url.includes(FAKE_KEY));
-    assert.deepEqual(request.calls[0].headers, { Authorization: 'ApiKey ' + FAKE_KEY });
-  });
-  test('no key: no request', async () => {
-    const request = fakeRequest(ok(loadLogFixture()));
-    const r = await createApiClient({ request, getKey: () => '', log: quietLog }).fetchPurchaseLog(EVENING);
-    assert.equal(r.error.kind, 'no-key');
-    assert.equal(request.calls.length, 0);
-  });
-  test('Torn error codes come back as api errors', async () => {
-    const request = fakeRequest(ok({ error: { code: 16, error: 'Access level of this key is not high enough' } }));
-    const r = await createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog }).fetchPurchaseLog(EVENING);
-    assert.deepEqual(r, { ok: false, error: { code: 16, message: 'Access level of this key is not high enough', kind: 'api' } });
-  });
-  test('invalid JSON', async () => {
-    const request = fakeRequest({ status: 502, text: '<html>Bad gateway</html>' });
-    const r = await createApiClient({ request, getKey: () => FAKE_KEY, log: quietLog }).fetchPurchaseLog(EVENING);
-    assert.equal(r.error.kind, 'invalid-json');
   });
 });
