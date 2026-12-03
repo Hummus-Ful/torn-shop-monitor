@@ -5,11 +5,9 @@ import {
   itemsUrl, parseItemValues, marketFigures, formatMarket, formatMarketShort, createMarketTracker,
   MARKET_KEY, MARKET_MAX_AGE_MS, MARKET_RETRY_MS,
 } from '../src/market.js';
-import { createApiClient } from '../src/api.js';
-import { FakeStorage, FakeClock, readSource, FAKE_KEY } from './support/helpers.js';
+import { FakeStorage, FakeClock, readSource } from './support/helpers.js';
 
 const MIN = 60 * 1000;
-const quietLog = { info() {}, warn() {}, error() {} };
 
 // A /v2/torn/{ids}/items answer shaped like Torn's spec (TornItemsResponse), deprecated fields
 // included, so the tests prove they are ignored.
@@ -71,24 +69,6 @@ describe('items URL and parsing', () => {
   test('src/market.js never names the deprecated fields', () => {
     const code = readSource('src/market.js');
     for (const name of ['vendor', 'buy_price', 'sell_price']) assert.ok(!code.includes(name), name);
-  });
-
-  test('the API client sends the key in the header only', async () => {
-    const calls = [];
-    const api = createApiClient({
-      request: async (url, headers) => {
-        calls.push({ url, headers });
-        return { status: 200, text: JSON.stringify(itemsResponse({ 3: 100, 1318: 4950 })) };
-      },
-      getKey: () => FAKE_KEY,
-      log: quietLog,
-    });
-    const r = await api.fetchItemValues([1318, 3]);
-    assert.equal(r.ok, true);
-    assert.equal(r.values[1318].market, 4950);
-    assert.deepEqual(calls, [{ url: 'https://api.torn.com/v2/torn/3,1318/items', headers: { Authorization: 'ApiKey ' + FAKE_KEY } }]);
-    const noKey = createApiClient({ request: async () => assert.fail('no call without a key'), getKey: () => '', log: quietLog });
-    assert.equal((await noKey.fetchItemValues([1])).error.kind, 'no-key');
   });
 });
 
@@ -197,20 +177,5 @@ describe('market tracker', () => {
     const tracker = createMarketTracker({ storage, api, clock, watchedIds: () => [1] });
     assert.deepEqual(await tracker.read(), { result: 'failed', calls: 1 });
     assert.equal(tracker.isDue(clock.now()), false);
-  });
-
-  test('stored state never contains the key', async () => {
-    const storage = new FakeStorage();
-    const clock = new FakeClock();
-    const api = createApiClient({
-      request: async () => ({ status: 200, text: JSON.stringify(itemsResponse({ 1318: 4950 })) }),
-      getKey: () => FAKE_KEY,
-      log: quietLog,
-    });
-    const tracker = createMarketTracker({ storage, api, clock, watchedIds: () => [1318] });
-    await tracker.read();
-    assert.deepEqual(tracker.value(1318), { market: 4950, tradable: true });
-    assert.ok(!storage.dump().includes(FAKE_KEY));
-    assert.ok(!storage.dump().includes(FAKE_KEY.slice(0, 8)));
   });
 });

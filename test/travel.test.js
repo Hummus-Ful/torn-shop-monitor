@@ -184,87 +184,6 @@ describe('parseUserStatus: extras', () => {
   });
 });
 
-describe('travel tracker: extra selections', () => {
-  const CODE16 = { ok: false, error: { code: 16, kind: 'api', message: 'Access level of this key is not high enough' } };
-  const NO_STATUS = { ok: false, error: { code: null, kind: 'invalid-response', message: 'Response has no profile status' } };
-  const okay = (wallet = null) => ({ ok: true, status: { state: 'Okay', description: 'Okay', until: null }, extra: { wallet, travel: null } });
-  const setup = (replies, extras = () => ['money']) => {
-    const storage = new FakeStorage();
-    const clock = new FakeClock(T0);
-    const asked = [];
-    let onCalls = 0;
-    const api = {
-      async fetchStatus(want) {
-        asked.push(want);
-        const r = replies.length > 1 ? replies.shift() : replies[0];
-        return typeof r === 'function' ? r(want) : r;
-      },
-    };
-    const tr = createTravelTracker({ storage, api, clock, extras, onCall: () => onCalls++ });
-    return { tr, storage, clock, asked, onCalls: () => onCalls };
-  };
-
-  test('code 16 on the combined call: one retry without extras, then basic only until reset()', async () => {
-    const { tr, asked, onCalls } = setup([CODE16, okay(), okay(), okay(1000)]);
-    assert.equal(await tr.read(), 'okay');
-    assert.deepEqual(asked, [['money'], []]);
-    assert.equal(onCalls(), 1);
-    assert.equal(tr.get().extrasOff, true);
-    assert.equal(tr.get().mode, null, 'travel detection stays on');
-    await tr.read();
-    assert.deepEqual(asked[2], [], 'the next read asks without extras');
-    assert.equal(onCalls(), 1);
-    tr.reset();
-    assert.equal(tr.get().extrasOff, false);
-    await tr.read();
-    assert.deepEqual(asked[3], ['money']);
-    assert.equal(tr.extra().wallet, 1000);
-  });
-
-  test('combined call ok but without a status: same fallback', async () => {
-    const { tr, asked, onCalls } = setup([NO_STATUS, okay()]);
-    assert.equal(await tr.read(), 'okay');
-    assert.deepEqual(asked, [['money'], []]);
-    assert.equal(onCalls(), 1);
-    assert.equal(tr.get().extrasOff, true);
-    assert.equal(tr.get().failCount, 0);
-  });
-
-  test('retryExtras() asks for the extras again, keeping any pause', async () => {
-    const { tr, asked } = setup([CODE16, okay(), okay(5)]);
-    await tr.read();
-    tr.retryExtras();
-    assert.equal(tr.get().extrasOff, false);
-    await tr.read();
-    assert.deepEqual(asked[2], ['money']);
-  });
-
-  test('without extras code 16 is handled as before: no retry', async () => {
-    const { tr, asked, onCalls } = setup([CODE16], () => []);
-    assert.equal(await tr.read(), 'unavailable');
-    assert.deepEqual(asked, [[]]);
-    assert.equal(onCalls(), 0);
-  });
-
-  test('a network error on the combined call is a failed read, not a fallback', async () => {
-    const { tr, asked } = setup([{ ok: false, error: { code: null, kind: 'network', message: 'offline' } }]);
-    assert.equal(await tr.read(), 'failed');
-    assert.equal(asked.length, 1);
-    assert.notEqual(tr.get().extrasOff, true);
-  });
-
-  test('stores only the wallet amount and when it was read; keeps the last one when a read has none', async () => {
-    const { tr, storage, clock } = setup([okay(1234), okay(null)]);
-    await tr.read();
-    assert.deepEqual(tr.extra(), { wallet: 1234, walletAt: T0, travel: null });
-    await clock.advance(MIN);
-    await tr.read();
-    assert.deepEqual(tr.extra(), { wallet: 1234, walletAt: T0, travel: null });
-    const dump = storage.dump();
-    for (const s of ['vault', 'points', 'cayman', 'networth', 'TestKey']) assert.ok(!dump.includes(s), s);
-  });
-});
-
 // Taken live on 2026-12-01 during an airstrip flight home from China: status.until is empty
 // while flying, the landing time is only in travel.arrival_at (Unix seconds).
 const LIVE_STATUS = { description: 'Traveling from China to Torn', details: '', state: 'Traveling', color: 'blue', until: null, plane_image_type: 'light_aircraft' };
@@ -352,11 +271,15 @@ describe('planAway with travel', () => {
   });
 });
 
-describe('travel tracker: travel selection', () => {
+// The money and travel extras share one combined status call and one fallback.
+describe('travel tracker: extra selections (money, travel)', () => {
   const CODE16 = { ok: false, error: { code: 16, kind: 'api', message: 'Access level of this key is not high enough' } };
   const NO_STATUS = { ok: false, error: { code: null, kind: 'invalid-response', message: 'Response has no profile status' } };
-  const reply = (status, travel) => parseUserStatus({ ...body(status), ...(travel ? { travel } : {}) });
-  const setup = (replies, now = LIVE_NOW) => {
+  const okay = (wallet = null) => ({ ok: true, status: { state: 'Okay', description: 'Okay', until: null }, extra: { wallet, travel: null } });
+  const reply = (status, travel, wallet) => parseUserStatus({
+    ...body(status), ...(travel ? { travel } : {}), ...(wallet !== undefined ? { money: { wallet } } : {}),
+  });
+  const setup = (replies, extras = () => ['money'], now = T0) => {
     const storage = new FakeStorage();
     const clock = new FakeClock(now);
     const asked = [];
@@ -367,12 +290,76 @@ describe('travel tracker: travel selection', () => {
         return replies.length > 1 ? replies.shift() : replies[0];
       },
     };
-    const tr = createTravelTracker({ storage, api, clock, extras: () => ['travel'], onCall: () => onCalls++ });
+    const tr = createTravelTracker({ storage, api, clock, extras, onCall: () => onCalls++ });
     return { tr, storage, clock, asked, onCalls: () => onCalls };
   };
+  const travelSetup = (replies) => setup(replies, () => ['travel'], LIVE_NOW);
+
+  test('code 16 on the combined call: one retry without extras, then basic only until reset()', async () => {
+    const both = () => ['money', 'travel'];
+    const { tr, asked, onCalls } = setup([CODE16, reply(LIVE_STATUS), reply(LIVE_STATUS), reply(LIVE_STATUS, LIVE_TRAVEL, 1000)], both, LIVE_NOW);
+    assert.equal(await tr.read(), 'away');
+    assert.deepEqual(asked, [['money', 'travel'], []]);
+    assert.equal(onCalls(), 1, 'the retry is reported as one extra call');
+    assert.equal(tr.get().extrasOff, true);
+    assert.equal(tr.get().mode, null, 'travel detection stays on');
+    assert.equal(tr.away().resumeAt, LIVE_NOW + AWAY_MIN_MS, 'no travel data: the 5-minute re-check');
+    await tr.read();
+    assert.deepEqual(asked[2], [], 'the next read asks without extras');
+    assert.equal(onCalls(), 1);
+    tr.reset();
+    assert.equal(tr.get().extrasOff, false);
+    await tr.read();
+    assert.deepEqual(asked[3], ['money', 'travel']);
+    assert.equal(tr.extra().wallet, 1000);
+    assert.equal(tr.away().arrivalAt, LIVE_ARRIVAL);
+  });
+
+  test('combined call ok but without a status: same fallback', async () => {
+    const { tr, asked, onCalls } = setup([NO_STATUS, okay()]);
+    assert.equal(await tr.read(), 'okay');
+    assert.deepEqual(asked, [['money'], []]);
+    assert.equal(onCalls(), 1);
+    assert.equal(tr.get().extrasOff, true);
+    assert.equal(tr.get().failCount, 0);
+  });
+
+  test('retryExtras() asks for the extras again, keeping any pause', async () => {
+    const { tr, asked } = setup([CODE16, okay(), okay(5)]);
+    await tr.read();
+    tr.retryExtras();
+    assert.equal(tr.get().extrasOff, false);
+    await tr.read();
+    assert.deepEqual(asked[2], ['money']);
+  });
+
+  test('without extras code 16 is handled as before: no retry', async () => {
+    const { tr, asked, onCalls } = setup([CODE16], () => []);
+    assert.equal(await tr.read(), 'unavailable');
+    assert.deepEqual(asked, [[]]);
+    assert.equal(onCalls(), 0);
+  });
+
+  test('a network error on the combined call is a failed read, not a fallback', async () => {
+    const { tr, asked } = setup([{ ok: false, error: { code: null, kind: 'network', message: 'offline' } }]);
+    assert.equal(await tr.read(), 'failed');
+    assert.equal(asked.length, 1);
+    assert.notEqual(tr.get().extrasOff, true);
+  });
+
+  test('stores only the wallet amount and when it was read; keeps the last one when a read has none', async () => {
+    const { tr, storage, clock } = setup([okay(1234), okay(null)]);
+    await tr.read();
+    assert.deepEqual(tr.extra(), { wallet: 1234, walletAt: T0, travel: null });
+    await clock.advance(MIN);
+    await tr.read();
+    assert.deepEqual(tr.extra(), { wallet: 1234, walletAt: T0, travel: null });
+    const dump = storage.dump();
+    for (const s of ['vault', 'points', 'cayman', 'networth', 'TestKey']) assert.ok(!dump.includes(s), s);
+  });
 
   test('flying home: the pause ends 3 s after landing; only destination and times are stored', async () => {
-    const { tr, storage } = setup([reply(LIVE_STATUS, LIVE_TRAVEL)]);
+    const { tr, storage } = travelSetup([reply(LIVE_STATUS, LIVE_TRAVEL)]);
     assert.equal(await tr.read(), 'away');
     assert.equal(tr.away().resumeAt, LIVE_ARRIVAL + 3000);
     assert.equal(tr.away().preLandingAt, LIVE_ARRIVAL - 60000);
@@ -382,45 +369,21 @@ describe('travel tracker: travel selection', () => {
   });
 
   test('Okay: the old flight in travel is not used for the pause', async () => {
-    const { tr } = setup([reply(OKAY, LIVE_TRAVEL)]);
+    const { tr } = travelSetup([reply(OKAY, LIVE_TRAVEL)]);
     assert.equal(await tr.read(), 'okay');
     assert.equal(tr.away(), null);
   });
 
   test('Hospital: travel is ignored', async () => {
     const h = { description: 'In hospital', details: '', state: 'Hospital', color: 'red', until: Math.floor(LIVE_NOW / 1000) + 600 };
-    const { tr } = setup([reply(h, LIVE_TRAVEL)]);
+    const { tr } = travelSetup([reply(h, LIVE_TRAVEL)]);
     await tr.read();
     assert.equal(tr.away().destination, undefined);
     assert.equal(tr.away().resumeAt, LIVE_NOW + 600000);
   });
 
-  test('code 16 on basic,travel: retry once without, onCall once, then basic only until reset()', async () => {
-    const { tr, asked, onCalls } = setup([CODE16, reply(LIVE_STATUS), reply(LIVE_STATUS), reply(LIVE_STATUS, LIVE_TRAVEL)]);
-    assert.equal(await tr.read(), 'away');
-    assert.deepEqual(asked, [['travel'], []]);
-    assert.equal(onCalls(), 1);
-    assert.equal(tr.get().extrasOff, true);
-    assert.equal(tr.away().resumeAt, LIVE_NOW + AWAY_MIN_MS, 'no travel data: the 5-minute re-check');
-    await tr.read();
-    assert.deepEqual(asked[2], []);
-    tr.reset();
-    assert.equal(tr.get().extrasOff, false);
-    await tr.read();
-    assert.deepEqual(asked[3], ['travel']);
-    assert.equal(tr.away().arrivalAt, LIVE_ARRIVAL);
-  });
-
-  test('ok without a profile: same fallback', async () => {
-    const { tr, asked, onCalls } = setup([NO_STATUS, reply(LIVE_STATUS)]);
-    assert.equal(await tr.read(), 'away');
-    assert.deepEqual(asked, [['travel'], []]);
-    assert.equal(onCalls(), 1);
-    assert.equal(tr.get().extrasOff, true);
-  });
-
   test('markPreLanding() stores the flight whose heads-up ran', async () => {
-    const { tr } = setup([reply(LIVE_STATUS, LIVE_TRAVEL)]);
+    const { tr } = travelSetup([reply(LIVE_STATUS, LIVE_TRAVEL)]);
     await tr.read();
     tr.markPreLanding(LIVE_ARRIVAL);
     assert.equal(tr.get().preLandingDoneFor, LIVE_ARRIVAL);

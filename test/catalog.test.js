@@ -25,9 +25,9 @@ test('catalog block is up to date with the generator', () => {
   assert.ok(src.includes(renderBlock(loadFixture()).text), 'run npm run gen:catalog');
 });
 
-test('catalog source is ASCII-only and accented names decode correctly', () => {
+// ASCII-only is checked for every source file in source.test.js.
+test('accented names are escaped in the source and decode correctly', () => {
   const src = readSource('src/catalog.js');
-  assert.doesNotMatch(src, /[^\x00-\x7f]/);
   assert.ok(src.includes('\\u00c7agoutte 10-6'));
   assert.ok(src.includes('Papani Col\\u00e9'));
   const names = ITEMS.map((i) => i.name);
