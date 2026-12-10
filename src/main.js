@@ -30,7 +30,7 @@ import { createPurchaseTracker } from './purchases.js';
 import { createTravelTracker } from './travel.js';
 import { createKeyInfoTracker, capabilities, describeAccess } from './keyinfo.js';
 import { createMarketTracker } from './market.js';
-import { buildStatus, buildToday, buildAlertRows, updateWatchList, parseBoughtInput, formatNumber } from './view.js';
+import { buildStatus, buildToday, buildAlertRows, updateWatchList, parseBoughtInput, formatNumber, VAULT_LINKS } from './view.js';
 import { createUi } from './ui.js';
 
 export const RECORDS_KEY = 'tssm.records';
@@ -54,6 +54,9 @@ export function readSettings(S) {
     useWallet: S.get('useWallet', true) !== false,
     showMarket: S.get('showMarket', true) !== false,
     landingHeadsUp: S.get('landingHeadsUp', true) !== false,
+    // Vault buttons in the alert: off by default (see VAULT_LINKS).
+    vaultPI: S.get('vaultPI', false) === true,
+    vaultCompany: S.get('vaultCompany', false) === true,
     watchList: Array.isArray(wl) ? wl.filter(validEntry) : [],
   };
 }
@@ -297,6 +300,7 @@ export function createApp(deps) {
       alert: readJson(storage, ALERT_KEY), items, snapshot: st.snapshot || null, bought: today.bought, now,
       wallet: travel ? walletFrom(travel.extra()) : null,
       market: marketValues(settings),
+      vaults: VAULT_LINKS.filter((v) => settings[v.name]).map((v) => v.name),
     });
     const alertIsNew = popup.rows.length > 0 && popup.id !== lastAlertId;
     if (popup.rows.length) lastAlertId = popup.id;
@@ -368,7 +372,7 @@ export function createApp(deps) {
     },
     setOption(name, value) {
       if (name === 'intervalSec') S.set('intervalSec', clampInterval(Number(value)));
-      else if (['paused', 'sound', 'notify', 'alertOnLoad', 'useWallet', 'showMarket', 'landingHeadsUp'].includes(name)) S.set(name, !!value);
+      else if (['paused', 'sound', 'notify', 'alertOnLoad', 'useWallet', 'showMarket', 'landingHeadsUp', 'vaultPI', 'vaultCompany'].includes(name)) S.set(name, !!value);
       refresh();
     },
     async saveKey(input) {

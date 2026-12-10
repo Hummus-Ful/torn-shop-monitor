@@ -121,7 +121,7 @@ describe('alert popup', () => {
     assert.equal(vm.rows.length, 1);
     assert.deepEqual(vm.rows[0], {
       key: GLUE, name: 'Glue', shopName: 'Print Store', stock: 640, price: 15, canBuy: 80, totalCost: 1200, remaining: 80,
-      walletLimited: false, affordable: null, fullCount: 80, walletShort: null,
+      walletLimited: false, affordable: null, fullCount: 80, walletShort: null, vaults: [],
       marketText: '', marketLoss: false, // no market values passed
       link:'https://www.torn.com/shops.php?step=printstore', linkLabel: 'Go to Print Store',
     });
@@ -477,6 +477,25 @@ describe('alert popup: wallet', () => {
     assert.equal(glueAlert({ amount: 10, at: T0 - 5 * 60000 }).wallet, 10, 'exactly 5 minutes is still fresh');
   });
 
+  test('vault buttons: only the enabled ones, only when the wallet is short; a click copies the shortage', () => {
+    const both = ['vaultPI', 'vaultCompany'];
+    const short = glueAlert({ amount: 1000, at: T0 }, { vaults: both });
+    assert.deepEqual(short.rows[0].vaults.map((v) => v.label), ['PI vault', 'Company funds']);
+    const html = renderPopup(short);
+    assert.ok(html.includes('<a class="tssm-btn" href="https://www.torn.com/properties.php#/p=options&amp;tab=vault" data-action="vault" data-copy="200"'), html);
+    assert.ok(html.includes('href="https://www.torn.com/companies.php#/option=funds" data-action="vault" data-copy="200"'), html);
+    assert.ok(html.includes('copies $200'));
+    assert.deepEqual(glueAlert({ amount: 1000, at: T0 }, { vaults: ['vaultCompany'] }).rows[0].vaults.map((v) => v.label), ['Company funds']);
+    for (const vm of [
+      glueAlert({ amount: 1200, at: T0 }, { vaults: both }), // enough cash
+      glueAlert(null, { vaults: both }), // wallet unknown
+      glueAlert({ amount: 1000, at: T0 }), // none enabled
+    ]) {
+      assert.deepEqual(vm.rows[0].vaults, []);
+      assert.ok(!renderPopup(vm).includes('data-action="vault"'));
+    }
+  });
+
   test('no wallet: output identical to before', () => {
     const without = buildAlertRows({ alert: { id: 'x', keys: [GLUE] }, items: ITEMS, snapshot: snap({ [GLUE]: { stock: 640, price: 15 } }), bought: 20, now: T0 });
     const withNull = glueAlert(null);
@@ -603,5 +622,17 @@ describe('travel arrival in the panel and popup', () => {
     const blocked = renderOptions({ intervalSec: 30, landingHeadsUp: true, canReadTravel: false });
     assert.ok(blocked.includes('data-name="landingHeadsUp" checked disabled>'));
     assert.ok(blocked.includes('Needs a Minimal key or better'));
+  });
+
+  test('vault options: off unless set; disabled with a note while the wallet can\'t be read', () => {
+    const off = renderOptions({ intervalSec: 30, useWallet: true });
+    assert.ok(off.includes('data-name="vaultPI">Private Island vault'), off);
+    assert.ok(off.includes('data-name="vaultCompany">Company funds'), off);
+    assert.ok(renderOptions({ intervalSec: 30, useWallet: true, vaultPI: true }).includes('data-name="vaultPI" checked>'));
+    for (const o of [{ useWallet: false }, { useWallet: true, canReadMoney: false }]) {
+      const html = renderOptions({ intervalSec: 30, vaultPI: true, ...o });
+      assert.ok(html.includes('data-name="vaultPI" checked disabled>'), JSON.stringify(o));
+      assert.ok(html.includes('Needs &quot;Show how many you can afford&quot; and a Limited key'), JSON.stringify(o));
+    }
   });
 });
