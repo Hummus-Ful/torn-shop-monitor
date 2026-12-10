@@ -1184,6 +1184,24 @@ describe('wallet in the alert', () => {
     for (const s of ['vault', '777', 'points', FAKE_KEY]) assert.ok(!dump.includes(s), s);
   });
 
+  test('vault buttons: off by default; an enabled one shows on a row the wallet is short for', async () => {
+    const w = makeBrowser();
+    w.wallet = 1000;
+    w.glue = 640;
+    const a = openTab(w, 'A');
+    await a.app.start();
+    const opts = a.ui.last().options;
+    assert.equal(opts.vaultPI, false);
+    assert.equal(opts.vaultCompany, false);
+    assert.deepEqual(a.ui.last().popup.rows[0].vaults, []);
+    a.app.actions.setOption('vaultCompany', true);
+    assert.equal(w.gm.get('vaultCompany'), true);
+    const row = a.ui.last().popup.rows[0];
+    assert.deepEqual(row.vaults, [{ label: 'Company funds', url: 'https://www.torn.com/companies.php#/option=funds' }]);
+    assert.equal(row.walletShort, row.fullCount * 15 - 1000);
+    assert.ok(row.walletShort > 0);
+  });
+
   test('the per-check call count is unchanged: the combined call replaces the basic one', async () => {
     const run = async (useWallet) => {
       const w = makeBrowser();

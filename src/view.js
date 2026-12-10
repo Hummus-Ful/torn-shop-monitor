@@ -182,10 +182,25 @@ export function freshWallet(wallet, now) {
   return amount;
 }
 
+// Optional buttons in the alert to fetch the missing cash. Each is an option (off by default,
+// settings name = name); when on, it shows on an alert row the wallet can't fully pay for.
+export const VAULT_LINKS = [
+  { name: 'vaultPI', label: 'PI vault', option: 'Private Island vault', url: 'https://www.torn.com/properties.php#/p=options&tab=vault' },
+  { name: 'vaultCompany', label: 'Company funds', option: 'Company funds', url: 'https://www.torn.com/companies.php#/option=funds' },
+];
+
+// The vault buttons for a row: [{ label, url }] for the enabled ones, when the wallet is known
+// and short of what buys everything; else []. vaults: the enabled names, e.g. ['vaultPI'].
+function vaultButtons(vaults, walletShort) {
+  if (!Array.isArray(vaults) || !vaults.length || !(typeof walletShort === 'number' && walletShort > 0)) return [];
+  return VAULT_LINKS.filter((v) => vaults.includes(v.name)).map((v) => ({ label: v.label, url: v.url }));
+}
+
 // alert: { id, at, keys } from shared state, or null
 // wallet: { amount, at } from the status call, or null (unknown); used only when fresh.
 // market: { [itemId]: { market, tradable } } from the market tracker, or null (option off).
-export function buildAlertRows({ alert, items, snapshot, bought = 0, now, wallet = null, market = null }) {
+// vaults: names of the enabled VAULT_LINKS (see vaultButtons).
+export function buildAlertRows({ alert, items, snapshot, bought = 0, now, wallet = null, market = null, vaults = [] }) {
   const keys = alert && Array.isArray(alert.keys) ? alert.keys : [];
   const cash = freshWallet(wallet, now);
   const byKey = new Map(items.map((i) => [itemKey(i.shopId, i.itemId), i]));
@@ -201,6 +216,7 @@ export function buildAlertRows({ alert, items, snapshot, bought = 0, now, wallet
     const amounts = computeAmounts({ stock, price, bought, wallet: cash });
     const mv = marketValue(market, itemId);
     const fig = mv && mv.tradable !== false ? marketFigures(price, mv.market) : null;
+    const walletShort = amounts.walletShort === undefined ? null : amounts.walletShort;
     rows.push({
       key,
       name: base.name,
@@ -213,7 +229,8 @@ export function buildAlertRows({ alert, items, snapshot, bought = 0, now, wallet
       walletLimited: amounts.walletLimited === true,
       affordable: amounts.affordable === undefined ? null : amounts.affordable,
       fullCount: amounts.fullCount === undefined ? amounts.canBuy : amounts.fullCount, // before the wallet cap
-      walletShort: amounts.walletShort === undefined ? null : amounts.walletShort,
+      walletShort,
+      vaults: vaultButtons(vaults, walletShort),
       marketText: formatMarketShort(fig), // '' when unknown: no Market value line
       marketLoss: !!fig && fig.diff < 0,
       link: shopLink(shopId),
@@ -458,8 +475,20 @@ export function renderOptions(o) {
     walletOption(o) +
     check('showMarket', 'Show market value (one API call per hour)', o.showMarket) +
     headsUpOption(o) +
+    vaultOptions(o) +
     check('paused', 'Pause all checks', o.paused)
   );
+}
+
+// The vault buttons need the wallet amount, so they are disabled with a note while the wallet
+// can't be read (option off, or the key can't read money).
+function vaultOptions(o) {
+  const blocked = o.canReadMoney === false || o.useWallet === false;
+  return '<p class="tssm-muted">' + esc('Buttons in the alert when your wallet is short (the missing amount is copied, ready to paste):') + '</p>' +
+    VAULT_LINKS.map((v) =>
+      '<label class="tssm-check"><input type="checkbox" data-action="option" data-name="' + esc(v.name) + '"' +
+      (o[v.name] ? ' checked' : '') + (blocked ? ' disabled' : '') + '>' + esc(v.option) + '</label>').join('') +
+    (blocked ? '<p class="tssm-muted">' + esc('Needs "Show how many you can afford" and a Limited key') + '</p>' : '');
 }
 
 // Shown always; disabled with a note when the key can't read money. canReadMoney missing
@@ -545,6 +574,19 @@ function walletLine(vm, r) {
 
 export const SNOOZE_LABEL = 'Snooze ' + SNOOZE_MS / 60000 + ' min';
 
+// The enabled vault buttons of a row whose wallet is short. A click copies the missing amount
+// (plain digits, as the withdraw box takes it) and then opens the page (src/ui.js).
+function vaultRow(r) {
+  if (!r.vaults || !r.vaults.length) return '';
+  const amount = String(Math.ceil(r.walletShort));
+  const hint = 'Copies ' + formatMoney(r.walletShort) + ' to paste as the amount';
+  return '<div class="tssm-row">' +
+    r.vaults.map((v) =>
+      '<a class="tssm-btn" href="' + esc(v.url) + '" data-action="vault" data-copy="' + esc(amount) + '" title="' + esc(hint) + '">' + esc(v.label) + '</a>').join('') +
+    '<span class="tssm-muted">' + esc('copies ' + formatMoney(r.walletShort)) + '</span>' +
+    '</div>';
+}
+
 export function renderPopup(vm) {
   if (!vm.rows.length) return '';
   let html =
@@ -571,7 +613,9 @@ export function renderPopup(vm) {
       '<a class="tssm-btn tssm-primary" href="' + esc(r.link) + '" data-action="shop" data-key="' + esc(r.key) + '">' + esc(r.linkLabel) + '</a>' +
       btn('snooze', SNOOZE_LABEL, ' data-key="' + esc(r.key) + '"') +
       btn('dismiss', 'Dismiss for the day',' data-key="' + esc(r.key) + '"') +
-      '</div></div>';
+      '</div>' +
+      vaultRow(r) +
+      '</div>';
   }
   html += '<p class="tssm-muted">Checked ' + esc(vm.checkedAgo) + (vm.stale ? ': stock may have changed since' : '') + '</p>';
   if (vm.footer) html += '<p class="tssm-muted">' + esc(vm.footer) + '</p>';

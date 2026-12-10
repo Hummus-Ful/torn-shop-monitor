@@ -1,7 +1,53 @@
 import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { SHELL, TABS, DEFAULT_TAB } from '../src/ui.js';
+import { SHELL, TABS, DEFAULT_TAB, copyText, COPY_WAIT_MS } from '../src/ui.js';
+
+// A window with an optional Clipboard API (writeText: fn or undefined) and a document whose
+// execCommand('copy') returns execResult. Records what was copied, and how.
+function fakeWin({ writeText, execResult = true } = {}) {
+  const copied = [];
+  const timers = [];
+  const doc = {
+    body: { appendChild() {} },
+    createElement: () => ({ style: {}, setAttribute() {}, select() {}, remove() {}, value: '' }),
+    execCommand(cmd) {
+      copied.push({ via: 'exec', cmd });
+      return execResult;
+    },
+  };
+  const win = {
+    document: doc,
+    navigator: writeText ? { clipboard: { writeText: (t) => { copied.push({ via: 'api', t }); return writeText(t); } } } : {},
+    setTimeout: (fn, ms) => timers.push({ fn, ms }),
+  };
+  return { win, copied, timers };
+}
+
+describe('copyText', () => {
+  test('uses the Clipboard API when it works', async () => {
+    const f = fakeWin({ writeText: () => Promise.resolve() });
+    assert.equal(await copyText(f.win, '200'), true);
+    assert.deepEqual(f.copied, [{ via: 'api', t: '200' }]);
+  });
+
+  test('falls back to execCommand when the API is missing or refuses', async () => {
+    const none = fakeWin();
+    assert.equal(await copyText(none.win, '200'), true);
+    assert.deepEqual(none.copied, [{ via: 'exec', cmd: 'copy' }]);
+    const refused = fakeWin({ writeText: () => Promise.reject(new Error('denied')) });
+    assert.equal(await copyText(refused.win, '200'), true);
+    assert.deepEqual(refused.copied.map((c) => c.via), ['api', 'exec']);
+  });
+
+  test('a hanging API gives up after COPY_WAIT_MS; never rejects', async () => {
+    const f = fakeWin({ writeText: () => new Promise(() => {}), execResult: false });
+    const p = copyText(f.win, '200');
+    assert.equal(f.timers[0].ms, COPY_WAIT_MS);
+    f.timers[0].fn();
+    assert.equal(await p, false);
+  });
+});
 
 // Returns the opening <section> tag of the panel section with this id.
 function sectionTag(id) {

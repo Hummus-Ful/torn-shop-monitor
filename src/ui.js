@@ -21,6 +21,42 @@ export const TABS = [
 ];
 export const DEFAULT_TAB = 'status';
 
+// How long a vault click waits for the clipboard before opening the page anyway.
+export const COPY_WAIT_MS = 1000;
+
+// Copies text to the clipboard. Resolves to true when it worked, never rejects.
+// Tries the Clipboard API first (waits at most COPY_WAIT_MS), then the older execCommand
+// copy from a hidden textarea (for webviews such as Torn PDA's that lack the API).
+export async function copyText(win, text) {
+  const clip = win.navigator && win.navigator.clipboard;
+  if (clip && typeof clip.writeText === 'function') {
+    try {
+      const ok = await Promise.race([
+        Promise.resolve(clip.writeText(text)).then(() => true, () => false),
+        new Promise((resolve) => win.setTimeout(() => resolve(false), COPY_WAIT_MS)),
+      ]);
+      if (ok) return true;
+    } catch {
+      /* fall through */
+    }
+  }
+  try {
+    const doc = win.document;
+    const ta = doc.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    doc.body.appendChild(ta);
+    ta.select();
+    const ok = doc.execCommand('copy') === true;
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 const SECTION_BODY = {
   status: '<div data-part="status"></div>',
   watch: '<input type="search" class="tssm-search" placeholder="Search items or shops" aria-label="Search items">' +
@@ -207,6 +243,20 @@ export function createUi({ document: doc, window: win, actions }) {
     win.location.href = url;
   }
 
+  // A vault button: copy the missing amount, then open the vault page. A plain click waits for
+  // the copy (opening the page at once could cancel it); a click that opens a new tab or
+  // window is left to the browser.
+  function openVault(e, el) {
+    const text = el.getAttribute('data-copy') || '';
+    const href = el.getAttribute('href');
+    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+      copyText(win, text);
+      return;
+    }
+    e.preventDefault();
+    copyText(win, text).then(() => openUrl(href));
+  }
+
   // ---- Events ---------------------------------------------------------------------
   const keyOf = (el) => el.getAttribute('data-key');
 
@@ -219,6 +269,7 @@ export function createUi({ document: doc, window: win, actions }) {
     else if (a === 'dismiss') actions.dismiss(keyOf(el));
     // 'shop' is the popup's Go to <shop> link: snooze the item and let the link open the shop.
     else if (a === 'snooze' || a === 'shop') actions.snooze(keyOf(el));
+    else if (a === 'vault') openVault(e, el);
     else if (a === 'dismiss-all') actions.dismissAll();
     else if (a === 'remove-watch') actions.removeWatch(keyOf(el));
     else if (a === 'bought-minus') actions.adjustBought(-1);
