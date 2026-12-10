@@ -147,7 +147,7 @@ An alert fires once when a watched item goes from out of stock to in stock. It f
 - For each watched item, it tracks the last state: `out`, `in` or `not listed`. An alert fires on the change `out`/`not listed` → `in` (and stock ≥ `minStock`).
 - On the first check after a page loads, items already in stock alert too, so the user doesn't miss stock that came back while Torn was closed. This can be switched off. Moving to another Torn page isn't "closed": every tab writes the time to `tssm.seen` every 10 s and when leaving a page, and alert states are only cleared when neither that nor the leader lock is under 25 s old (since 1.2.3).
 - There is no alert while the user can't buy (status not "Okay": flying, abroad, hospital, jail, ...). Since 1.2, stock checks and log reads pause too (see Travel and status below), and the alert fires once they're back in Torn if the item is still in stock. There is also no alert if today's allowance is used up (100 of 100 bought). The panel shows the item as "in stock, daily limit reached" instead. Since 1.2.1, stock checks and log reads also pause at 100 of 100 until 00:00 TCT, or until the count is set below 100 by hand; Status says "Paused: daily limit reached".
-- **Snooze 10 min** silences one item, also across page changes and a reopen of Torn (since 1.2.3; before, a page change ended it). **Dismiss for the day** (or the popup's ×, for every item in it) mutes the item until 00:00 TCT, even if it sells out and comes back meanwhile. Before this change (up to 1.2.0) Dismiss only lasted until the next sold-out and back cycle, so a short dip below min stock brought the alert back.
+- **Snooze 10 min** silences one item, also across page changes and a reopen of Torn (since 1.2.3; before, a page change ended it). **Go to &lt;shop&gt;** snoozes the item the same way, for the same `SNOOZE_MS`, so the alert comes back if the user forgets to buy. **Dismiss for the day** (or the popup's ×, for every item in it) mutes the item until 00:00 TCT, even if it sells out and comes back meanwhile. Before this change (up to 1.2.0) Dismiss only lasted until the next sold-out and back cycle, so a short dip below min stock brought the alert back.
 
 **What it shows (one row per item, several items share one popup)**
 
@@ -160,7 +160,7 @@ An alert fires once when a watched item goes from out of stock to in stock. It f
 | Total cost | You can buy now × price each | 80 × $15 = $1,200 |
 | Allowance left | 100 − bought today | 80 of 100 |
 | Checked | Time since the data was fetched | 12 s ago |
-| Button | **Go to Print Store**: opens the shop page | Link from the store table |
+| Button | **Go to Print Store**: opens the shop page and snoozes the item | Link from the store table |
 
 The 100 is shared by all shops. When several items alert at once, each row uses the full remaining allowance, and a footer says the allowance is shared ("80 left today, shared across all shops").
 

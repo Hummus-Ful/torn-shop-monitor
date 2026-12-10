@@ -87,7 +87,7 @@ On Torn PDA for Android, with the 1.0.0 build. Each step is a yes or no; note an
 5. The panel opens full screen; text is readable and buttons are easy to tap.
 6. Watch an item that restocks often (or set Min stock low on one in stock and reload, with
    "alert for items already in stock" on). The popup shows at the bottom: stock, price, can buy,
-   cost; **Go to <shop>** opens the right shop page.
+   cost; **Go to <shop>** opens the right shop page and snoozes the item (status pill: Snoozed).
 7. Tap **Test sound** once, then wait for an alert: the beep plays.
 8. **Snooze 10 min** and **Dismiss for the day** close the row; dismissed items stay quiet until
    00:00 TCT, even if they sell out and come back.
@@ -273,6 +273,9 @@ joins them into one file and removes the `import`/`export` lines.
 - **Snooze** silences an item for 10 minutes, then alerts again if it is still in stock. Moving to
   another Torn page, or closing and reopening Torn, doesn't end it (up to 1.2.2 it did: the new
   page cleared old alert states, snooze included, and the alert came back on the first check).
+  The popup's **Go to <shop>** link snoozes the item too, for the same `SNOOZE_MS`, so a user who
+  forgets to buy gets the alert again. The Snooze button's text is built from `SNOOZE_MS`
+  (`SNOOZE_LABEL` in `src/view.js`): change that one value to change both buttons.
   **Dismiss for the day** (or the popup's ×, for every item in it) mutes the item until 00:00 TCT
   and cancels any snooze. Restocks, dips below min stock and missing readings don't undo it, and
   neither does closing and reopening Torn (today's mutes and running snoozes are kept when old

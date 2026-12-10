@@ -1,7 +1,7 @@
 // Pure view logic: what the panel and popup show, as data and as HTML strings.
 // No DOM here, so all of it is tested in Node. src/ui.js puts these strings on the page.
 // Every value that comes from the API, the catalog or storage goes through esc().
-import { computeAmounts, currentCount, dayKey, formatDuration, isStale, itemKey, msUntilReset, DAILY_LIMIT, MIN_INTERVAL_SEC, MAX_INTERVAL_SEC, formatNumber as coreFormatNumber, formatMoney as coreFormatMoney } from './core.js';
+import { computeAmounts, currentCount, dayKey, formatDuration, isStale, itemKey, msUntilReset, DAILY_LIMIT, MIN_INTERVAL_SEC, MAX_INTERVAL_SEC, SNOOZE_MS, formatNumber as coreFormatNumber, formatMoney as coreFormatMoney } from './core.js';
 import { shopLink } from './catalog.js';
 import { marketFigures, formatMarket, formatMarketShort } from './market.js';
 
@@ -543,6 +543,8 @@ function walletLine(vm, r) {
   return '<dt>Wallet</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(text) + '</dd>';
 }
 
+export const SNOOZE_LABEL = 'Snooze ' + SNOOZE_MS / 60000 + ' min';
+
 export function renderPopup(vm) {
   if (!vm.rows.length) return '';
   let html =
@@ -564,8 +566,10 @@ export function renderPopup(vm) {
       '<dt>Allowance left</dt><dd>' + esc(r.remaining) + ' of ' + DAILY_LIMIT + '</dd>' +
       '</dl>' +
       '<div class="tssm-row">' +
-      '<a class="tssm-btn tssm-primary" href="' + esc(r.link) + '">' + esc(r.linkLabel) + '</a>' +
-      btn('snooze', 'Snooze 10 min', ' data-key="' + esc(r.key) + '"') +
+      // The shop link also snoozes the item (same SNOOZE_MS as the Snooze button), so the alert
+      // comes back if the user forgets to buy. The click doesn't stop the link from opening.
+      '<a class="tssm-btn tssm-primary" href="' + esc(r.link) + '" data-action="shop" data-key="' + esc(r.key) + '">' + esc(r.linkLabel) + '</a>' +
+      btn('snooze', SNOOZE_LABEL, ' data-key="' + esc(r.key) + '"') +
       btn('dismiss', 'Dismiss for the day',' data-key="' + esc(r.key) + '"') +
       '</div></div>';
   }

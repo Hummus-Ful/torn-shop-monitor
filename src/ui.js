@@ -217,7 +217,8 @@ export function createUi({ document: doc, window: win, actions }) {
     if (a === 'close-panel') closePanel();
     else if (a === 'tab') selectTab(el.getAttribute('data-tab'), false);
     else if (a === 'dismiss') actions.dismiss(keyOf(el));
-    else if (a === 'snooze') actions.snooze(keyOf(el));
+    // 'shop' is the popup's Go to <shop> link: snooze the item and let the link open the shop.
+    else if (a === 'snooze' || a === 'shop') actions.snooze(keyOf(el));
     else if (a === 'dismiss-all') actions.dismissAll();
     else if (a === 'remove-watch') actions.removeWatch(keyOf(el));
     else if (a === 'bought-minus') actions.adjustBought(-1);
