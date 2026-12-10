@@ -189,7 +189,8 @@ small restocks: stock below it counts as sold out. **Remove** stops watching an 
 **When an alert pops up** (at the bottom of the page, in every open Torn tab), it shows the stock,
 price, how many you can buy now, the total cost and your allowance left:
 
-- **Go to &lt;shop&gt;** opens that shop's page.
+- **Go to &lt;shop&gt;** opens that shop's page and snoozes the item like **Snooze** does, so
+  the alert comes back if you forget to buy.
 - **Snooze 10 min** silences that item for 10 minutes; it alerts again if it is still in stock.
 - **Dismiss for the day** (or the popup's &times;) mutes it until 00:00 TCT, even if it sells
   out and comes back.

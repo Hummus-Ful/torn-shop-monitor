@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import {
   esc, formatNumber, formatMoney, formatAgo, formatIn, updateWatchList, parseBoughtInput, parseWholeNumber,
   searchTokens, itemStatus, buildWatchGroups, buildAlertRows, buildStatus, buildToday,
-  renderStatus, renderStatusPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup, STYLES,
+  renderStatus, renderStatusPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup, STYLES, SNOOZE_LABEL,
 } from '../src/view.js';
+import { SNOOZE_MS } from '../src/core.js';
 import { ITEMS, CITY_MAP_URL } from '../src/catalog.js';
 
 const T0 = Date.UTC(2026, 10, 27, 12, 0, 0);
@@ -167,7 +168,9 @@ describe('alert popup', () => {
     assert.ok(html.includes('href="https://www.torn.com/shops.php?step=printstore"'));
     const unknown = buildAlertRows({ alert: { id: 'y', keys: ['999:1'] }, items: ITEMS, snapshot: snap({ '999:1': { stock: 1, price: 1 } }), now: T0 });
     assert.equal(unknown.rows[0].link, CITY_MAP_URL);
-    assert.ok(html.includes('data-action="snooze" data-key="113:1318"'));
+    assert.ok(html.includes('data-action="shop" data-key="113:1318">Go to Print Store</a>'), 'shop link snoozes too');
+    assert.ok(html.includes('data-action="snooze" data-key="113:1318">' + SNOOZE_LABEL + '</button>'));
+    assert.equal(SNOOZE_LABEL, 'Snooze ' + SNOOZE_MS / 60000 + ' min');
     assert.ok(html.includes('data-action="dismiss" data-key="113:1318">Dismiss for the day</button>'));
     assert.ok(html.includes('aria-label="Dismiss all for the day"'));
     assert.ok(html.includes('data-action="dismiss-all"'));

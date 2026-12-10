@@ -5,7 +5,7 @@ Torn Shop Stock Monitor checks Torn's city shop stock every 30 seconds and shows
 ## What it does
 
 - Pick items to watch from a built-in list of every city shop item (search by item or shop). Optional minimum stock per item.
-- When a watched item goes from sold out to in stock, a popup shows the stock, the price, how many you can still buy today, the total cost and a **Go to shop** button. Snooze 10 min, or Dismiss for the day (no more alerts for that item until 00:00 TCT).
+- When a watched item goes from sold out to in stock, a popup shows the stock, the price, how many you can still buy today, the total cost and a **Go to shop** button (it also snoozes the item for 10 min, so you're reminded if you forget to buy). Snooze 10 min, or Dismiss for the day (no more alerts for that item until 00:00 TCT).
 - Counts today's city shop purchases (100 a day across all shops, resets at 00:00 TCT) from your activity log, or by hand. At 100 of 100, checking pauses (no API calls) until 00:00 TCT and starts again by itself.
 - Optional beep and (desktop) system notification; the tab title flashes.
 - Only one Torn tab checks the API, so several open tabs don't add calls: about 4-5 calls a minute in total, none while you're away or once you've bought your 100 for the day.
