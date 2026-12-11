@@ -478,17 +478,17 @@ describe('alert popup: wallet', () => {
   });
 
   test('vault buttons: only the enabled ones, only when the wallet is short; a click copies the shortage', () => {
-    const both = ['vaultPI', 'vaultCompany'];
-    const short = glueAlert({ amount: 1000, at: T0 }, { vaults: both });
-    assert.deepEqual(short.rows[0].vaults.map((v) => v.label), ['PI vault', 'Company funds']);
+    const on = ['vaultCompany'];
+    const short = glueAlert({ amount: 1000, at: T0 }, { vaults: on });
+    assert.deepEqual(short.rows[0].vaults.map((v) => v.label), ['Company funds']);
     const html = renderPopup(short);
-    assert.ok(html.includes('<a class="tssm-btn" href="https://www.torn.com/properties.php#/p=options&amp;tab=vault" data-action="vault" data-copy="200"'), html);
-    assert.ok(html.includes('href="https://www.torn.com/companies.php#/option=funds" data-action="vault" data-copy="200"'), html);
+    assert.ok(html.includes('<a class="tssm-btn" href="https://www.torn.com/companies.php#/option=funds" data-action="vault" data-copy="200"'), html);
     assert.ok(html.includes('copies $200'));
-    assert.deepEqual(glueAlert({ amount: 1000, at: T0 }, { vaults: ['vaultCompany'] }).rows[0].vaults.map((v) => v.label), ['Company funds']);
+    assert.ok(!html.includes('properties.php'), 'no PI vault button');
+    assert.deepEqual(glueAlert({ amount: 1000, at: T0 }, { vaults: ['vaultPI'] }).rows[0].vaults, [], 'an old vaultPI name shows nothing');
     for (const vm of [
-      glueAlert({ amount: 1200, at: T0 }, { vaults: both }), // enough cash
-      glueAlert(null, { vaults: both }), // wallet unknown
+      glueAlert({ amount: 1200, at: T0 }, { vaults: on }), // enough cash
+      glueAlert(null, { vaults: on }), // wallet unknown
       glueAlert({ amount: 1000, at: T0 }), // none enabled
     ]) {
       assert.deepEqual(vm.rows[0].vaults, []);
@@ -626,12 +626,12 @@ describe('travel arrival in the panel and popup', () => {
 
   test('vault options: off unless set; disabled with a note while the wallet can\'t be read', () => {
     const off = renderOptions({ intervalSec: 30, useWallet: true });
-    assert.ok(off.includes('data-name="vaultPI">Private Island vault'), off);
     assert.ok(off.includes('data-name="vaultCompany">Company funds'), off);
-    assert.ok(renderOptions({ intervalSec: 30, useWallet: true, vaultPI: true }).includes('data-name="vaultPI" checked>'));
+    assert.ok(!off.includes('vaultPI') && !off.includes('Private Island'), 'no PI vault option');
+    assert.ok(renderOptions({ intervalSec: 30, useWallet: true, vaultCompany: true }).includes('data-name="vaultCompany" checked>'));
     for (const o of [{ useWallet: false }, { useWallet: true, canReadMoney: false }]) {
-      const html = renderOptions({ intervalSec: 30, vaultPI: true, ...o });
-      assert.ok(html.includes('data-name="vaultPI" checked disabled>'), JSON.stringify(o));
+      const html = renderOptions({ intervalSec: 30, vaultCompany: true, ...o });
+      assert.ok(html.includes('data-name="vaultCompany" checked disabled>'), JSON.stringify(o));
       assert.ok(html.includes('Needs &quot;Show how many you can afford&quot; and a Limited key'), JSON.stringify(o));
     }
   });

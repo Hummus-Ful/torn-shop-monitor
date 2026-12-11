@@ -54,8 +54,8 @@ export function readSettings(S) {
     useWallet: S.get('useWallet', true) !== false,
     showMarket: S.get('showMarket', true) !== false,
     landingHeadsUp: S.get('landingHeadsUp', true) !== false,
-    // Vault buttons in the alert: off by default (see VAULT_LINKS).
-    vaultPI: S.get('vaultPI', false) === true,
+    // Vault buttons in the alert: off by default (see VAULT_LINKS). A 'vaultPI' value saved by
+    // 1.4.0 is left in storage and not used.
     vaultCompany: S.get('vaultCompany', false) === true,
     watchList: Array.isArray(wl) ? wl.filter(validEntry) : [],
   };
@@ -372,7 +372,7 @@ export function createApp(deps) {
     },
     setOption(name, value) {
       if (name === 'intervalSec') S.set('intervalSec', clampInterval(Number(value)));
-      else if (['paused', 'sound', 'notify', 'alertOnLoad', 'useWallet', 'showMarket', 'landingHeadsUp', 'vaultPI', 'vaultCompany'].includes(name)) S.set(name, !!value);
+      else if (['paused', 'sound', 'notify', 'alertOnLoad', 'useWallet', 'showMarket', 'landingHeadsUp', 'vaultCompany'].includes(name)) S.set(name, !!value);
       refresh();
     },
     async saveKey(input) {

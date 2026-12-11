@@ -68,7 +68,7 @@ stock again. Buying stays manual, in line with Torn's rules.
 |---|---|:---:|
 | Watch list | Pick items from every city shop (search by item or shop), with an optional minimum stock | Any |
 | Restock alerts | Popup with the stock, price, how many you can buy, total cost and a **Go to shop** button | Any |
-| Wallet check | Shows your cash and how many you can afford: green when it is enough for everything you can buy, red with the amount to add when it isn't. Optional **PI vault** / **Company funds** buttons copy the missing amount and open the page to withdraw it | Limited or Full |
+| Wallet check | Shows your cash and how many you can afford: green when it is enough for everything you can buy, red with the amount to add when it isn't. An optional **Company funds** button copies the missing amount and open the page to withdraw it | Limited or Full |
 | Market value | Torn's market value and the gain or loss per item, in the watch list and the alert popup (one extra call an hour; can be switched off in Options) | Any |
 | Snooze or dismiss | Snooze an item for 10 minutes, or dismiss it for the day (quiet until 00:00 TCT) | Any |
 | Daily purchase counter | Counts today's city shop purchases (100 a day across all shops) from your activity log, or by hand; at 100 of 100 checking pauses until 00:00 TCT | Full (log); otherwise by hand |
@@ -223,10 +223,9 @@ starts it again at once.
 - **Check the shops 1 minute before you land in Torn** (one extra call per flight; needs a
   Minimal key or better). The popup then says "In stock: you land in Torn in 1 min", and the
   item doesn't alert a second time when you land.
-- **Private Island vault** and **Company funds** (both off by default): when your wallet is
-  short of what buys everything, the alert gets a **PI vault** and/or **Company funds** button.
-  A click copies the missing amount (plain digits) to the clipboard, then opens
-  `properties.php#/p=options&tab=vault` or `companies.php#/option=funds`, so you can paste it
+- **Company funds** (off by default): when your wallet is short of what buys everything, the
+  alert gets a **Company funds** button. A click copies the missing amount (plain digits) to
+  the clipboard, then opens `companies.php#/option=funds`, so you can paste it
   as the withdrawal amount. The item is not snoozed: come back and use **Go to shop**. Needs
   **Show how many you can afford** and a Limited key (no wallet, no shortage to show).
   Ctrl/middle-click opens the page in a new tab and still copies the amount.
