@@ -1,4 +1,5 @@
-// PostToolUse hook: after Claude runs `git push` (Bash or PowerShell tool), remind it to use the
+// PostToolUse hook: after Claude runs `git push` (Bash or PowerShell tool, or a command typed into
+// the desktop app's Terminal panel by run_in_terminal), remind it to use the
 // release-notes skill. It only adds context; it never blocks anything. Pushes made outside
 // Claude Code (your own terminal) don't run hooks.
 let input = '';
