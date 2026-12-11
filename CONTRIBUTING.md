@@ -58,14 +58,18 @@ The built file is ready for Greasy Fork as it is: readable code, `@license MIT`,
 one `@connect` (api.torn.com). Greasy Fork adds its own update URL, so the header has no
 `@downloadURL`/`@updateURL`.
 
-Releases are built on GitHub (repo `Hummus-Ful/torn-shop-monitor`): pushing a tag such as
-`v1.0.1` runs [.github/workflows/release.yml](.github/workflows/release.yml), which runs the
-tests, builds the script and attaches `torn-shop-monitor.user.js` to a GitHub Release (tags with
-a `-`, like `v1.0.0-rc.1`, become pre-releases). Greasy Fork imports the script from the release
+Releases are built on GitHub (repo `Hummus-Ful/torn-shop-monitor`) by
+[.github/workflows/release.yml](.github/workflows/release.yml). Every push to `main` reads
+`version` from `package.json`; if there is no release `vX.Y.Z` yet, it runs the tests, builds the
+script, creates the tag `vX.Y.Z` on that commit and a GitHub Release with
+`torn-shop-monitor.user.js` attached. A push with no version bump does nothing. Pushing a tag
+`v*` by hand (for a release candidate from a branch, like `v1.0.0-rc.1`) releases that tag; it
+must match `package.json`. Versions with a `-` become pre-releases. A failed release can be
+retried with **Run workflow** on the Actions tab. Greasy Fork imports the script from the release
 URL, for example
 `https://github.com/Hummus-Ful/torn-shop-monitor/releases/download/v1.0.0-rc.2/torn-shop-monitor.user.js`.
-For a new version: raise `version` in `package.json`, commit, tag, push the tag, then on Greasy
-Fork use **Update** with the new release URL (or set up sync to
+For a new version: raise the version (see the version-bump skill), merge to `main`, push `main`,
+then on Greasy Fork use **Update** with the new release URL (or set up sync to
 `.../releases/latest/download/torn-shop-monitor.user.js`, which skips pre-releases).
 
 The repo went public with a fresh history (one commit for milestones 1-8, one for milestone 9),
@@ -99,8 +103,8 @@ On Torn PDA for Android, with the 1.0.0 build. Each step is a yes or no; note an
     no in the other), and "API calls, last 60 s" stays at about 2-3 (4-5 since 1.2).
 
 All 11 steps passed on 2026-11-27 (v1.0.0-rc.2, installed from Greasy Fork as an unlisted script).
-For a new release: merge, tag `vX.Y.Z`, and update Greasy Fork if
-wanted.
+For a new release: merge the version bump to `main` and push it (the release workflow tags and
+releases it), and update Greasy Fork if wanted.
 
 ## Travel check (1.2)
 
