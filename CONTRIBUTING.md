@@ -71,6 +71,9 @@ URL, for example
 For a new version: raise the version (see the version-bump skill), merge to `main`, push `main`,
 then on Greasy Fork use **Update** with the new release URL (or set up sync to
 `.../releases/latest/download/torn-shop-monitor.user.js`, which skips pre-releases).
+After a push that releases a new version, Claude Code writes the forum release notes with the
+release-notes skill (`.claude/skills/release-notes/`; a hook in `.claude/settings.json` reminds it
+after every `git push`). They are kept in `local/release-notes.md`, which is not committed.
 
 The repo went public with a fresh history (one commit for milestones 1-8, one for milestone 9),
 because the old history held the un-anonymised purchase log fixture. The old history is kept
