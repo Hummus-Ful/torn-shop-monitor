@@ -1191,7 +1191,7 @@ describe('wallet in the alert', () => {
     const a = openTab(w, 'A');
     await a.app.start();
     const opts = a.ui.last().options;
-    assert.equal(opts.vaultPI, false);
+    assert.equal('vaultPI' in opts, false, 'the PI vault option was removed');
     assert.equal(opts.vaultCompany, false);
     assert.deepEqual(a.ui.last().popup.rows[0].vaults, []);
     a.app.actions.setOption('vaultCompany', true);

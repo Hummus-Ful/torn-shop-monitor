@@ -184,13 +184,13 @@ export function freshWallet(wallet, now) {
 
 // Optional buttons in the alert to fetch the missing cash. Each is an option (off by default,
 // settings name = name); when on, it shows on an alert row the wallet can't fully pay for.
+// A Private Island vault button was tried in 1.4.0 and removed for now (didn't work well).
 export const VAULT_LINKS = [
-  { name: 'vaultPI', label: 'PI vault', option: 'Private Island vault', url: 'https://www.torn.com/properties.php#/p=options&tab=vault' },
   { name: 'vaultCompany', label: 'Company funds', option: 'Company funds', url: 'https://www.torn.com/companies.php#/option=funds' },
 ];
 
 // The vault buttons for a row: [{ label, url }] for the enabled ones, when the wallet is known
-// and short of what buys everything; else []. vaults: the enabled names, e.g. ['vaultPI'].
+// and short of what buys everything; else []. vaults: the enabled names, e.g. ['vaultCompany'].
 function vaultButtons(vaults, walletShort) {
   if (!Array.isArray(vaults) || !vaults.length || !(typeof walletShort === 'number' && walletShort > 0)) return [];
   return VAULT_LINKS.filter((v) => vaults.includes(v.name)).map((v) => ({ label: v.label, url: v.url }));
