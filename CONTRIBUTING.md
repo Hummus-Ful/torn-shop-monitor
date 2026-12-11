@@ -74,6 +74,8 @@ then on Greasy Fork use **Update** with the new release URL (or set up sync to
 After a push that releases a new version, Claude Code writes the forum release notes with the
 release-notes skill (`.claude/skills/release-notes/`; a hook in `.claude/settings.json` reminds it
 after every `git push`). They are kept in `local/release-notes.md`, which is not committed.
+UI changes get screenshots from the dev preview, taken with `scripts/screenshot.mjs` (headless
+Chrome or Edge, no packages) into `local/screenshots/vX.Y.Z/`.
 
 The repo went public with a fresh history (one commit for milestones 1-8, one for milestone 9),
 because the old history held the un-anonymised purchase log fixture. The old history is kept
@@ -225,6 +227,7 @@ src/main.js         createApp() wiring (tested with a fake UI) and boot() for th
 scripts/gen-catalog.mjs   catalog generator
 scripts/ascii-escape.mjs  rewrites non-ASCII characters as \u escapes
 scripts/serve.mjs   local server for the dev preview
+scripts/screenshot.mjs  PNG screenshots of the dev preview (for release notes)
 dev/                dev preview page with a fake API
 test/*.test.js      tests; test/fixtures/cityshops.json is a real /v2/torn/cityshops response
                     and test/fixtures/userlog.json a real /v2/user/log?log=4200 response
