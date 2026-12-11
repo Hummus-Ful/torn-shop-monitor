@@ -51,6 +51,7 @@ Nothing else holds the version (no CHANGELOG). If a new place appears, update it
 - **Two branches at once:** each bumps from main at the time. After the first one merges, the
   second must re-read main and bump again from the new version before it merges (for example
   both had 1.4.0 -> 1.5.0; the second becomes 1.6.0, or 1.5.1 if it is only a fix).
-- **Never tag or push** as part of a bump. A release tag (`vX.Y.Z`, see CONTRIBUTING.md) is a
-  separate step, done only when the user asks.
+- **Never tag or push** as part of a bump. Pushing `main` with a new version releases it
+  automatically (the release workflow creates the `vX.Y.Z` tag and GitHub Release, see
+  CONTRIBUTING.md), so push only when the user asks.
 - Pre-releases (`X.Y.Z-rc.N`) are only for a release candidate the user asks for.

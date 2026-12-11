@@ -1,14 +1,29 @@
-# On a version tag (v1.0.0, v1.0.0-rc.1, ...): run the tests, build the userscript and
-# attach it to a GitHub Release. Tags with a "-" (rc, beta) become pre-releases.
-# Greasy Fork imports the attached torn-shop-monitor.user.js.
+# Releases the userscript automatically.
+#
+# - Push to main: reads "version" from package.json. If there is no release vX.Y.Z yet, it runs
+#   the tests, builds the script, creates the tag vX.Y.Z on that commit and a GitHub Release with
+#   torn-shop-monitor.user.js attached. If the release already exists (no version bump), it does
+#   nothing. So merging a version bump to main and pushing is all a release needs.
+# - Push of a tag v* (for example a v1.5.0-rc.1 release candidate from a branch): same, for that
+#   tag. The tag must match package.json.
+# - Run workflow (manual): same as a push to main, for retrying a failed release.
+#
+# Versions with a "-" (rc, beta) become pre-releases. Greasy Fork imports the attached
+# torn-shop-monitor.user.js.
 name: Release
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -18,13 +33,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm test
-      - run: npm run build
-      - name: Create the release with the built script
+
+      - name: Work out the version and whether it is already released
+        id: version
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          if [ "$REF_TYPE" = "tag" ] && [ "$REF_NAME" != "$tag" ]; then
+            echo "::error::Tag $REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists: nothing to do."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Releasing $tag"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - if: steps.version.outputs.release == 'true'
+        run: npm test
+      - if: steps.version.outputs.release == 'true'
+        run: npm run build
+
+      - name: Create the release with the built script
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           flags=""
           case "$TAG" in *-*) flags="--prerelease" ;; esac
-          gh release create "$TAG" dist/torn-shop-monitor.user.js --title "$TAG" --generate-notes $flags
+          # Creates the tag on this commit if it does not exist yet (push to main).
+          gh release create "$TAG" dist/torn-shop-monitor.user.js \
+            --target "$GITHUB_SHA" --title "$TAG" --generate-notes $flags
