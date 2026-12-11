@@ -1,6 +1,6 @@
 ---
 name: release-notes
-description: Write the forum release notes for a new version of the userscript. Use right after code is pushed to GitHub (a git push of main or of a v* tag), and whenever the user asks for release notes, a changelog or a forum update. Not for local changes that have not been pushed.
+description: Write the forum release notes for a new version of the userscript, with screenshots of any UI changes. Use right after code is pushed to GitHub (a git push of main or of a v* tag), and whenever the user asks for release notes, a changelog or a forum update. Not for local changes that have not been pushed.
 ---
 
 # Release notes for the forum
@@ -40,14 +40,52 @@ They are written for players, not developers.
    skills, refactors and the version bump itself. Several commits for one change = one bullet.
    If nothing is left, say so and write no entry.
 5. **Write the entry** in the style below.
-6. **Save it**: add the entry at the top of `local/release-notes.md`, right under
+6. **Screenshots of UI changes.** For every bullet that changes what the player sees (a new
+   button in the alert popup, a new option, a new tab, row or status text), take a screenshot
+   that shows it. Skip this for changes with nothing new to see (timing, fewer API calls, a fix
+   that only stops something wrong from happening). See **Screenshots** below.
+7. **Save it**: add the entry at the top of `local/release-notes.md`, right under
    `**Release notes and updates:**` (newest version first). `local/` is gitignored, so this file
    is never committed; create it with that header line if it is missing. It keeps every version,
    so the user can paste the whole post too.
-7. **Show it** in your reply inside a ```markdown code block (so the `**` stays as typed for the
-   forum), the new version only, and say the full post is in `local/release-notes.md`.
-8. Optional, only if the user says yes: once the Release workflow finished, put the same text on
+8. **Show it** in your reply inside a ```markdown code block (so the `**` stays as typed for the
+   forum), the new version only, and say the full post is in `local/release-notes.md`. Then send
+   the screenshots with SendUserFile, and list them under the notes: file path and which bullet
+   each one goes with, so the user can attach them to the forum post.
+9. Optional, only if the user says yes: once the Release workflow finished, put the same text on
    the GitHub Release with `gh release edit vNEW --notes-file <file>`. Never do this unasked.
+
+## Screenshots
+
+Taken from the dev preview (the real script on a fake Torn page with a fake API, no Torn calls),
+with `scripts/screenshot.mjs`, which drives a headless Chrome or Edge and saves PNG files.
+
+1. **Use the released code.** The working tree must match `origin/main` (no local changes);
+   otherwise the shots could show something not released.
+2. **Start the preview**: `preview_start` with name `preview` (from `.claude/launch.json`), or
+   `node scripts/serve.mjs`. It serves http://127.0.0.1:5178/dev/preview.html.
+3. **Find the steps** that bring the feature on screen. Read the change in `src/`, and if needed
+   look at the preview in the built-in browser (`read_page`) for selectors. Useful ones:
+   - Preview controls: `[data-access='Limited Access']` (key level: `Public Only`,
+     `Minimal Access`, `Limited Access`, `Full Access`), `[data-wallet='1000']` (0, 1000, 250000,
+     10000000), `[data-glue='640']` (Glue stock: 640, 5, 0), `#check-now`,
+     `[data-status='Traveling']`, `[data-fly='Torn']`, `#buy10`, `#dark`.
+   - Open the panel: `#sidebarroot [data-tssm-nav] a`, then wait for `#tssm-root .tssm-panel`.
+     Tabs: `#tssm-tab-status`, `#tssm-tab-watch`, `#tssm-tab-today`, `#tssm-tab-options`,
+     `#tssm-tab-key`. Options: `[data-name='<option name>']`. Close: `[data-action='close-panel']`.
+   - Alert popup: `#tssm-root .tssm-popup` (shows after a restock and `#check-now`).
+4. **Take the shots**, one run per feature, cropped to the part that shows it (the popup, the
+   panel), into `local/screenshots/vNEW/` (gitignored) with names that say what they show.
+   Example (v1.4.0, Company funds button):
+   ```
+   node scripts/screenshot.mjs "click:[data-access='Limited Access']" "click:[data-wallet='1000']" "click:[data-glue='640']" "wait:1500" "click:#sidebarroot [data-tssm-nav] a" "waitfor:#tssm-root .tssm-panel" "click:#tssm-tab-options" "wait:300" "click:[data-name='vaultCompany']" "wait:300" "shot:local/screenshots/v1.4.0/options-company-funds.png::#tssm-root .tssm-panel" "click:[data-action='close-panel']" "click:#check-now" "waitfor:#tssm-root .tssm-popup" "wait:1000" "shot:local/screenshots/v1.4.0/alert-company-funds.png::#tssm-root .tssm-popup"
+   ```
+   Steps: `click:`, `waitfor:`, `wait:<ms>`, `eval:<js>`, `shot:<file>` or
+   `shot:<file>::<selector>`. Options: `--mobile` (phone layout, for Torn PDA changes), `--dark`.
+   Each run starts from a clean profile, so set up every state it needs.
+5. **Look at every image** (Read it) before sending: the feature must be visible and the state
+   must make sense (no error status, no half-loaded panel). Retake it if not.
+6. Stop the preview server if you started it.
 
 ## Style
 
