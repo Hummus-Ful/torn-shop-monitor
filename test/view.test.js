@@ -5,6 +5,7 @@ import {
   esc, formatNumber, formatMoney, formatAgo, formatIn, updateWatchList, parseBoughtInput, parseWholeNumber,
   searchTokens, itemStatus, buildWatchGroups, buildAlertRows, buildStatus, buildToday,
   renderStatus, renderStatusPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup, STYLES, SNOOZE_LABEL,
+  popupMode, renderPopupFab,
 } from '../src/view.js';
 import { SNOOZE_MS } from '../src/core.js';
 import { ITEMS, CITY_MAP_URL } from '../src/catalog.js';
@@ -175,6 +176,35 @@ describe('alert popup', () => {
     assert.ok(html.includes('aria-label="Dismiss all for the day"'));
     assert.ok(html.includes('data-action="dismiss-all"'));
   });
+  test('a minimize button sits just before the dismiss-all \u00d7', () => {
+    const vm = buildAlertRows({ alert: { id: 'x', keys: [GLUE] }, items: ITEMS, snapshot: snap({ [GLUE]: { stock: 5, price: 15 } }), now: T0 });
+    const html = renderPopup(vm);
+    const min = html.indexOf('data-action="minimize-popup"');
+    assert.ok(min > 0);
+    assert.ok(min < html.indexOf('data-action="dismiss-all"'));
+    assert.ok(html.includes('aria-label="Minimize" title="Minimize">\u2013</button>'));
+  });
+});
+
+describe('minimized popup', () => {
+  test('popupMode: nothing without items, else the popup or the floating button', () => {
+    assert.equal(popupMode(0, false), 'none');
+    assert.equal(popupMode(0, true), 'none');
+    assert.equal(popupMode(2, false), 'popup');
+    assert.equal(popupMode(2, true), 'fab');
+  });
+  test('renderPopupFab: empty for no items', () => {
+    assert.equal(renderPopupFab(0), '');
+  });
+  test('renderPopupFab: restore button with the item count', () => {
+    const one = renderPopupFab(1);
+    assert.ok(one.includes('data-action="restore-popup"'));
+    assert.ok(one.includes('aria-label="Show in-stock alert (1 item)"'));
+    assert.ok(one.includes('<span class="tssm-fab-badge" aria-hidden="true">1</span>'));
+    const three = renderPopupFab(3);
+    assert.ok(three.includes('aria-label="Show in-stock alert (3 items)"'));
+    assert.ok(three.includes('<span class="tssm-fab-badge" aria-hidden="true">3</span>'));
+  });
 });
 
 describe('panel sections', () => {
@@ -326,13 +356,21 @@ describe('key section: access line', () => {
 
 describe('styles', () => {
   test('every rule is scoped under #tssm-root, or under our own sidebar row (.tssm-nav)', () => {
-    const selectors = [...STYLES.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((s) => !s.startsWith('@media'));
+    // At-rules (@media, @keyframes) and keyframe steps (0%, 100%) aren't selectors.
+    const selectors = [...STYLES.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim())
+      .filter((s) => !s.startsWith('@') && !/^\d+%$/.test(s));
     assert.ok(selectors.length > 20);
     for (const group of selectors) {
       for (const sel of group.split(',').map((s) => s.trim())) {
         assert.match(sel, /^((body\.dark-mode )?#tssm-root\b|\.tssm-nav )/, sel);
       }
     }
+  });
+  test('the minimized popup is a floating button fixed in the bottom-right corner', () => {
+    assert.ok(STYLES.includes('#tssm-root .tssm-fab { position: fixed; right: 20px; bottom: 20px;'));
+    assert.ok(STYLES.includes('width: 56px; height: 56px;'), 'at least a 44 px touch target');
+    assert.ok(STYLES.includes('@keyframes tssm-pulse'), 'keyframe name is ours, so it cannot clash with Torn');
+    assert.ok(STYLES.includes('@media (prefers-reduced-motion: reduce) { #tssm-root .tssm-fab-pulse { animation: none; } }'));
   });
   test('mobile layout under 600 px, 44 px touch targets', () => {
     assert.ok(STYLES.includes('@media (max-width: 600px)'));

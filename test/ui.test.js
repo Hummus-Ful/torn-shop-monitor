@@ -1,7 +1,7 @@
 import './support/no-network.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { SHELL, TABS, DEFAULT_TAB, copyText, COPY_WAIT_MS } from '../src/ui.js';
+import { SHELL, TABS, DEFAULT_TAB, copyText, COPY_WAIT_MS, POPUP_MIN_KEY } from '../src/ui.js';
 
 // A window with an optional Clipboard API (writeText: fn or undefined) and a document whose
 // execCommand('copy') returns execResult. Records what was copied, and how.
@@ -87,5 +87,15 @@ describe('panel shell', () => {
   test('the panel is a modal dialog over a backdrop', () => {
     assert.ok(SHELL.includes('<div class="tssm-backdrop" hidden></div>'));
     assert.ok(SHELL.includes('role="dialog" aria-modal="true"'));
+  });
+
+  test('a hidden place for the minimized popup\'s floating button, after the popup', () => {
+    const fab = SHELL.indexOf('<div class="tssm-fab-wrap" data-part="fab" hidden></div>');
+    assert.ok(fab > 0);
+    assert.ok(fab > SHELL.indexOf('class="tssm-popup"'));
+  });
+
+  test('the minimized state uses a tssm. name, so every Torn tab follows it', () => {
+    assert.equal(POPUP_MIN_KEY, 'tssm.popupMin');
   });
 });

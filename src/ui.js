@@ -4,9 +4,15 @@
 // clicks, fills in or reads anything else there.
 import {
   STYLES, renderStatus, renderStatusPill, renderWatchList, renderToday, renderOptions, renderKey, renderPopup,
-  buildWatchGroups,
+  buildWatchGroups, popupMode, renderPopupFab,
 } from './view.js';
 import { createSidebarEntry, badgeFor } from './sidebar.js';
+
+// The alert popup can be minimized to a floating button in the bottom-right corner. The choice
+// is kept in shared localStorage: its name starts with 'tssm.', so the storage listener in
+// src/main.js re-renders every other Torn tab and they all minimize together. It is cleared once
+// no item is left in the popup, so the next alert opens in full.
+export const POPUP_MIN_KEY = 'tssm.popupMin';
 
 // Midnight Cyan layout (Design A): a header bar, a side nav of sections, and one section shown
 // at a time. The panel has a fixed size and sits in the middle of the screen, so switching
@@ -86,7 +92,8 @@ export const SHELL =
   ).join('') +
   '</div></div>' +
   '</div>' +
-  '<div class="tssm-popup" role="alertdialog" aria-label="In stock" aria-live="assertive" hidden></div>';
+  '<div class="tssm-popup" role="alertdialog" aria-label="In stock" aria-live="assertive" hidden></div>' +
+  '<div class="tssm-fab-wrap" data-part="fab" hidden></div>';
 
 export function createUi({ document: doc, window: win, actions }) {
   const style = doc.createElement('style');
@@ -103,6 +110,7 @@ export function createUi({ document: doc, window: win, actions }) {
   const backdrop = root.querySelector('.tssm-backdrop');
   let opener = null; // element that had focus before the panel opened; focus returns to it
   const popup = root.querySelector('.tssm-popup');
+  const fab = root.querySelector('.tssm-fab-wrap');
   const search = root.querySelector('.tssm-search');
   const parts = {};
   for (const el of root.querySelectorAll('[data-part]')) parts[el.getAttribute('data-part')] = el;
@@ -131,12 +139,48 @@ export function createUi({ document: doc, window: win, actions }) {
     setPart('key', parts.key, renderKey(vm.key), force);
   }
 
+  // ---- Minimized popup ------------------------------------------------------------
+  function readMin() {
+    try {
+      return win.localStorage.getItem(POPUP_MIN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+  function writeMin(on) {
+    try {
+      if (on) win.localStorage.setItem(POPUP_MIN_KEY, '1');
+      else win.localStorage.removeItem(POPUP_MIN_KEY);
+    } catch {
+      /* storage blocked: the state just isn't kept */
+    }
+  }
+  // Restarts the floating button's pulse (a new alert came in while minimized).
+  function pulseFab() {
+    const b = fab.querySelector('.tssm-fab');
+    if (!b) return;
+    b.classList.remove('tssm-fab-pulse');
+    void b.offsetWidth; // forces a reflow, so the animation starts again
+    b.classList.add('tssm-fab-pulse');
+  }
+  function setMinimized(on) {
+    writeMin(on);
+    if (lastVm) render({ ...lastVm, alertIsNew: false });
+    const target = on ? fab.querySelector('.tssm-fab') : popup.querySelector('[data-action="minimize-popup"]');
+    if (target) target.focus();
+  }
+
   function render(vm) {
     lastVm = vm;
-    const html = renderPopup(vm.popup);
+    const rows = vm.popup.rows.length;
+    if (!rows && readMin()) writeMin(false);
+    const mode = popupMode(rows, readMin());
     sidebar.setBadge(badgeFor(vm));
-    setPart('popup', popup, html, false);
-    popup.hidden = !html;
+    setPart('popup', popup, mode === 'popup' ? renderPopup(vm.popup) : '', false);
+    popup.hidden = mode !== 'popup';
+    setPart('fab', fab, mode === 'fab' ? renderPopupFab(rows) : '', false);
+    fab.hidden = mode !== 'fab';
+    if (mode === 'fab' && vm.alertIsNew) pulseFab();
     if (vm.alertIsNew && doc.hidden) startFlash();
     renderPanel(false);
   }
@@ -271,6 +315,8 @@ export function createUi({ document: doc, window: win, actions }) {
     else if (a === 'snooze' || a === 'shop') actions.snooze(keyOf(el));
     else if (a === 'vault') openVault(e, el);
     else if (a === 'dismiss-all') actions.dismissAll();
+    else if (a === 'minimize-popup') setMinimized(true);
+    else if (a === 'restore-popup') setMinimized(false);
     else if (a === 'remove-watch') actions.removeWatch(keyOf(el));
     else if (a === 'bought-minus') actions.adjustBought(-1);
     else if (a === 'bought-plus') actions.adjustBought(1);

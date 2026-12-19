@@ -591,7 +591,9 @@ export function renderPopup(vm) {
   if (!vm.rows.length) return '';
   let html =
     '<div class="tssm-popup-head"><strong>' + esc(vm.header || '(!) In stock') + '</strong>' +
-    '<button type="button" class="tssm-icon" data-action="dismiss-all" aria-label="Dismiss all for the day" title="Dismiss all for the day">\u00d7</button></div>';
+    '<span class="tssm-popup-actions">' +
+    '<button type="button" class="tssm-icon" data-action="minimize-popup" aria-label="Minimize" title="Minimize">\u2013</button>' +
+    '<button type="button" class="tssm-icon" data-action="dismiss-all" aria-label="Dismiss all for the day" title="Dismiss all for the day">\u00d7</button></span></div>';
   for (const r of vm.rows) {
     html +=
       '<div class="tssm-alert-row">' +
@@ -620,6 +622,22 @@ export function renderPopup(vm) {
   html += '<p class="tssm-muted">Checked ' + esc(vm.checkedAgo) + (vm.stale ? ': stock may have changed since' : '') + '</p>';
   if (vm.footer) html += '<p class="tssm-muted">' + esc(vm.footer) + '</p>';
   return html;
+}
+
+// What the alert area shows: nothing, the popup, or (minimized) the floating button.
+export function popupMode(rowCount, minimized) {
+  if (!rowCount) return 'none';
+  return minimized ? 'fab' : 'popup';
+}
+
+// The floating button in the bottom-right corner while the alert popup is minimized.
+// A click opens the popup again (src/ui.js); the badge is the number of items in it.
+export function renderPopupFab(count) {
+  if (!count) return '';
+  const label = 'Show in-stock alert (' + count + (count === 1 ? ' item)' : ' items)');
+  return '<button type="button" class="tssm-fab" data-action="restore-popup" aria-label="' + esc(label) +
+    '" title="' + esc(label) + '"><span class="tssm-logo" aria-hidden="true">TS</span>' +
+    '<span class="tssm-fab-badge" aria-hidden="true">' + esc(formatNumber(count)) + '</span></button>';
 }
 
 // ---------------------------------------------------------------------------
@@ -659,10 +677,19 @@ export const STYLES = `
 #tssm-root .tssm-tab { min-height: 44px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--tssm-line);
   background: var(--tssm-btn); color: var(--tssm-fg); font: inherit; font-size: 14px; cursor: pointer; }
 #tssm-root .tssm-tab[aria-selected="true"] { background: var(--tssm-accent); border-color: var(--tssm-accent); color: var(--tssm-accent-fg); font-weight: 600; }
-#tssm-root .tssm-tab:focus-visible, #tssm-root .tssm-btn:focus-visible, #tssm-root .tssm-icon:focus-visible { outline: 2px solid var(--tssm-accent); outline-offset: 2px; }
+#tssm-root .tssm-tab:focus-visible, #tssm-root .tssm-btn:focus-visible, #tssm-root .tssm-icon:focus-visible, #tssm-root .tssm-fab:focus-visible { outline: 2px solid var(--tssm-accent); outline-offset: 2px; }
 #tssm-root .tssm-main { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 28px; }
 #tssm-root .tssm-section h2 { margin: 0 0 12px; font-size: 24px; font-weight: 600; }
 #tssm-root .tssm-popup { top: 60px; right: 64px; width: 360px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px; z-index: 2147483003; }
+#tssm-root .tssm-popup-actions { display: flex; align-items: center; flex: none; }
+#tssm-root .tssm-fab { position: fixed; right: 20px; bottom: 20px; z-index: 2147483003; width: 56px; height: 56px; padding: 0;
+  border: 1px solid var(--tssm-line); border-radius: 16px; background: var(--tssm-bg); box-shadow: 0 4px 16px rgba(0,0,0,.35);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; }
+#tssm-root .tssm-fab-badge { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+  background: var(--tssm-warn); color: #3a0d0a; font: bold 12px/22px Inter, system-ui, Arial, Helvetica, sans-serif; text-align: center; }
+@keyframes tssm-pulse { 0% { box-shadow: 0 0 0 0 rgba(95,227,255,.7); } 100% { box-shadow: 0 0 0 14px rgba(95,227,255,0); } }
+#tssm-root .tssm-fab-pulse { animation: tssm-pulse 1s ease-out 2; }
+@media (prefers-reduced-motion: reduce) { #tssm-root .tssm-fab-pulse { animation: none; } }
 #tssm-root [hidden] { display: none !important; }
 #tssm-root h3 { margin: 0; font-size: 16px; }
 #tssm-root h4 { margin: 12px 0 4px; font-size: 14px; }
@@ -726,5 +753,6 @@ export const STYLES = `
   #tssm-root .tssm-section h2 { font-size: 20px; }
   #tssm-root .tssm-tiles { grid-template-columns: minmax(0, 1fr); }
   #tssm-root .tssm-popup, #tssm-root.tssm-panel-open .tssm-popup { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 70vh; border-radius: 12px 12px 0 0; }
+  #tssm-root .tssm-fab { right: 16px; bottom: 16px; }
 }
 `;

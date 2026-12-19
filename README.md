@@ -194,6 +194,9 @@ price, how many you can buy now, the total cost and your allowance left:
 - **Snooze 10 min** silences that item for 10 minutes; it alerts again if it is still in stock.
 - **Dismiss for the day** (or the popup's &times;) mutes it until 00:00 TCT, even if it sells
   out and comes back.
+- **&ndash;** minimizes the popup to a small button in the bottom-right corner, with the number of
+  items in stock; click it to open the popup again. It stays minimized in every open Torn tab
+  (a new alert makes the button pulse) until no item is left, then the next alert opens in full.
 
 **Status** shows whether checking runs, the last and next check, whether this tab is the one
 checking, the API calls in the last 60 seconds and what the script is running in. When you travel

@@ -167,6 +167,7 @@ The 100 is shared by all shops. When several items alert at once, each row uses 
 **How it looks and sounds**
 
 - In-page popup, fixed in the top right on desktop, and a full-width bottom panel on screens under 600 px. Buttons are at least 44 px tall for tapping.
+- The popup's **–** minimizes it to a 56 px rounded-square floating button in the bottom-right corner, with a badge counting the items; a click opens the popup again. The choice is kept in shared `localStorage` (`tssm.popupMin`), so every tab follows it, and cleared once no item is left, so the next alert opens in full. A new alert while minimized pulses the button (not under `prefers-reduced-motion`); sound, notification and title flash work as before.
 - Optional sound: a short beep played through the browser's audio. Browsers only allow sound after the user has clicked or tapped the page once, so the panel has a **Test sound** button that also unlocks it.
 - Optional system notification (desktop): uses Tampermonkey's `GM_notification`. Clicking it opens the shop link.
 - The page title flashes "(!) In stock" until the user returns to the tab.
